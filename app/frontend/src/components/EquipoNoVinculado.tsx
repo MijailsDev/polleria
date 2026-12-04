@@ -2,6 +2,21 @@
 import { Ico } from '@/components/Ico';
 import Link from 'next/link';
 
+/**
+ * Pantalla neutra mientras el servidor confirma si este equipo está vinculado: evita que se vea
+ * por un instante la pantalla del personal antes del aviso de «no autorizado».
+ */
+export function VerificandoEquipo({ oscuro = false }: { oscuro?: boolean }) {
+  return (
+    <main className={`grid min-h-screen place-items-center px-4 ${oscuro ? 'bg-slate-950 text-slate-300' : 'text-slate-500'}`} aria-busy="true">
+      <div className="flex flex-col items-center gap-3">
+        <span className="h-10 w-10 animate-spin rounded-full border-4 border-current border-t-transparent opacity-60" aria-hidden />
+        <p className="text-base font-medium">Verificando este equipo…</p>
+      </div>
+    </main>
+  );
+}
+
 /** Pantalla que ve un equipo que el dueño aún no autorizó (o un curioso en su celular). */
 export function EquipoNoVinculado({ alAdmin }: { alAdmin?: () => void }) {
   return (

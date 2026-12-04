@@ -4,7 +4,7 @@ import { Ico, NombreIcono } from '@/components/Ico';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { EquipoNoVinculado } from '@/components/EquipoNoVinculado';
+import { EquipoNoVinculado, VerificandoEquipo } from '@/components/EquipoNoVinculado';
 import { Comanda, ItemComanda } from '@/lib/tipos';
 import { hora, pitido, useConexion, useEventos } from '@/lib/util';
 
@@ -170,6 +170,8 @@ export default function PaginaCocina() {
   const [nombreTema, setNombreTema] = useState<NombreTema>('oscuro');
   const conectado = useConexion();
   const [noVinculado, setNoVinculado] = useState(false);
+  // Hasta la primera respuesta no se sabe si el equipo está vinculado
+  const [verificado, setVerificado] = useState(false);
   const tablero = useRef<HTMLDivElement>(null);
   const t = TEMAS[nombreTema];
 
@@ -184,7 +186,8 @@ export default function PaginaCocina() {
   const cargar = useCallback(() => {
     api<Comanda[]>('GET', '/cocina')
       .then(setComandas)
-      .catch((e) => e.codigo === 'EQUIPO_NO_VINCULADO' && setNoVinculado(true));
+      .catch((e) => e.codigo === 'EQUIPO_NO_VINCULADO' && setNoVinculado(true))
+      .finally(() => setVerificado(true));
     api('GET', '/cocina/carga')
       .then(setCarga)
       .catch(() => {});
@@ -334,6 +337,7 @@ export default function PaginaCocina() {
     return () => window.removeEventListener('resize', medir);
   });
 
+  if (!verificado) return <VerificandoEquipo oscuro={nombreTema === 'oscuro'} />;
   if (noVinculado) return <EquipoNoVinculado />;
   const resumen = porPreparar(visibles);
   const atrasadas = visibles.filter((c) => minutos(c) >= 15).length;

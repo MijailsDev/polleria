@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-import { EquipoNoVinculado } from '@/components/EquipoNoVinculado';
+import { EquipoNoVinculado, VerificandoEquipo } from '@/components/EquipoNoVinculado';
 import { hora, useEventos } from '@/lib/util';
 
 interface Correo { id: string; destino: string; asunto: string; texto: string; plantilla: string; estado: string; hora: string; error: string | null }
@@ -33,6 +33,7 @@ export default function PaginaCorreo() {
 
   const correos = useMemo(() => (bandeja?.correos ?? []).filter((c) => !filtro || c.destino.includes(filtro.trim().toLowerCase())), [bandeja, filtro]);
 
+  if (!bandeja && !error) return <VerificandoEquipo />;
   if (error === 'EQUIPO') return <EquipoNoVinculado />;
   return (
     <main className="mx-auto min-h-screen max-w-2xl bg-slate-50 p-4">

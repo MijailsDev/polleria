@@ -4,7 +4,7 @@ import { Ico } from '@/components/Ico';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { EquipoNoVinculado } from '@/components/EquipoNoVinculado';
+import { EquipoNoVinculado, VerificandoEquipo } from '@/components/EquipoNoVinculado';
 import { hora, pitido, useEventos } from '@/lib/util';
 
 interface Linea { t: string; b?: boolean; g?: boolean; c?: boolean }
@@ -21,12 +21,14 @@ const NOMBRE = { COCINA: 'Ticketera del pollero', CAJA: 'Ticketera de caja (con 
 export default function PaginaImpresoras() {
   const [rollos, setRollos] = useState<Rollo[]>([]);
   const [error, setError] = useState('');
+  const [verificado, setVerificado] = useState(false);
   const [sonido, setSonido] = useState(false);
 
   const cargar = useCallback(() => {
     Promise.all([api<Rollo>('GET', '/impresoras/cocina'), api<Rollo>('GET', '/impresoras/caja')])
       .then(setRollos)
-      .catch((e) => setError(e.codigo === 'EQUIPO_NO_VINCULADO' ? 'EQUIPO' : e.message));
+      .catch((e) => setError(e.codigo === 'EQUIPO_NO_VINCULADO' ? 'EQUIPO' : e.message))
+      .finally(() => setVerificado(true));
   }, []);
   useEffect(() => {
     cargar();
@@ -41,6 +43,7 @@ export default function PaginaImpresoras() {
     [sonido],
   );
 
+  if (!verificado) return <VerificandoEquipo />;
   if (error === 'EQUIPO') return <EquipoNoVinculado />;
   return (
     <main className="min-h-screen bg-stone-800 text-stone-900">

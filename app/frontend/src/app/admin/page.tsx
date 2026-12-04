@@ -233,9 +233,13 @@ function Configuracion({ alAviso }: { alAviso: Avisar }) {
         <div key={c.clave} className={`tarjeta p-4 ${c.clave === 'sin_internet' && c.valor === true ? 'border-amber-400 bg-amber-50' : ''}`}>
           <div className="font-bold">{ETIQUETA[c.clave] ?? c.clave}</div>
           <p className="mb-2 text-sm text-slate-500">{c.descripcion}</p>
-          {typeof c.valor === 'boolean' ? (
+          {typeof c.valor === 'boolean' && c.clave === 'sin_internet' ? (
             <button className={c.valor ? 'btn-rojo' : 'btn-secundario'} onClick={() => guardar(c.clave, !c.valor)}>
               <Ico n={c.valor ? 'sinWifi' : 'globo'} /> {c.valor ? 'Sin internet (modo local) · tocar para reconectar' : 'Con internet · tocar para simular caída'}
+            </button>
+          ) : typeof c.valor === 'boolean' ? (
+            <button className={c.valor ? 'btn-primario' : 'btn-secundario'} onClick={() => guardar(c.clave, !c.valor)}>
+              <Ico n={c.valor ? 'check' : 'x'} /> {c.valor ? 'Activado · tocar para desactivar' : 'Desactivado · tocar para activar'}
             </button>
           ) : typeof c.valor === 'string' ? (
             <input

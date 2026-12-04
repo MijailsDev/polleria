@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { api, ErrorApi } from '@/lib/api';
 import { guardarSesion, Rol, Sesion } from '@/lib/sesion';
 import { EquipoGuardado, leerEquipo, tipoEquipo } from '@/lib/equipo';
-import { EquipoNoVinculado } from '@/components/EquipoNoVinculado';
+import { EquipoNoVinculado, VerificandoEquipo } from '@/components/EquipoNoVinculado';
 import { Logo } from '@/components/Logo';
 import { Foto } from '@/components/Foto';
 import { Ico, NombreIcono } from '@/components/Ico';
@@ -58,12 +58,15 @@ function Ingreso() {
   const [pide2fa, setPide2fa] = useState(false);
   const [error, setError] = useState(params.get('permiso') === '0' ? 'Tu rol no tiene acceso a esa pantalla.' : '');
   const [cargando, setCargando] = useState(false);
+  // Hasta que el servidor responda no se sabe si el equipo está vinculado: no se dibuja el ingreso
+  const [verificado, setVerificado] = useState(false);
 
   useEffect(() => {
     setEquipo(leerEquipo());
     api<Usuario[]>('GET', '/auth/usuarios')
       .then(setUsuarios)
-      .catch((e: ErrorApi) => (e.codigo === 'EQUIPO_NO_VINCULADO' ? setBloqueado(true) : setError(e.message)));
+      .catch((e: ErrorApi) => (e.codigo === 'EQUIPO_NO_VINCULADO' ? setBloqueado(true) : setError(e.message)))
+      .finally(() => setVerificado(true));
   }, []);
 
   function terminar(r: Respuesta, pinUsado: string) {
@@ -123,6 +126,7 @@ function Ingreso() {
   }
 
   // Equipo no vinculado: no se muestra ningún nombre del personal
+  if (!verificado && !modoAdmin) return <VerificandoEquipo />;
   if (bloqueado && !modoAdmin) return <EquipoNoVinculado alAdmin={() => setModoAdmin(true)} />;
 
   return (

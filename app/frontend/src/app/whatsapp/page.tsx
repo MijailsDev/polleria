@@ -3,7 +3,7 @@ import { Ico } from '@/components/Ico';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { EquipoNoVinculado } from '@/components/EquipoNoVinculado';
+import { EquipoNoVinculado, VerificandoEquipo } from '@/components/EquipoNoVinculado';
 import { hora, useEventos } from '@/lib/util';
 
 interface Mensaje { id: string; texto: string; enlace: string | null; plantilla: string; estado: string; hora: string; error: string | null }
@@ -49,6 +49,7 @@ export default function PaginaWhatsapp() {
 
   const chat = bandeja?.chats.find((c) => c.destino === abierto) ?? null;
 
+  if (!bandeja && !error) return <VerificandoEquipo />;
   if (error === 'EQUIPO') return <EquipoNoVinculado />;
   return (
     <main className="flex min-h-screen flex-col items-center bg-slate-200 p-4">
