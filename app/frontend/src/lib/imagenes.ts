@@ -5,9 +5,24 @@
 
 const CDN = 'https://images.unsplash.com/';
 
-/** Dirección de una foto recortada al ancho pedido (WebP o AVIF si el navegador lo admite). */
+/** Dirección de una foto recortada al ancho pedido (WebP o AVIF si el navegador lo admite).
+ *  Las fotos propias del local (las que empiezan con «/») se sirven tal cual desde /public. */
 export const foto = (id: string, ancho = 800, alto?: number) =>
-  `${CDN}${id}?auto=format&fit=crop&w=${ancho}${alto ? `&h=${alto}` : ''}&q=70`;
+  id.startsWith('/') ? id : `${CDN}${id}?auto=format&fit=crop&w=${ancho}${alto ? `&h=${alto}` : ''}&q=70`;
+
+/** Fotos propias de las gaseosas por marca y tamaño (public/fotos/gaseosas, 800 × 600). */
+const TAMANOS_GASEOSA: [RegExp, string][] = [
+  [/\b300 ?ml/, '300-ml'],
+  [/\b625 ?ml/, '625-ml'],
+  [/\b2[.,]25 ?l/, '2-25-l'],
+  [/\b1[.,]5 ?l/, '1-5-l'],
+  [/\b1 ?l\b/, '1-l'],
+];
+function fotoGaseosa(n: string): string | null {
+  const marca = n.includes('inca kola') ? 'inca-kola' : n.includes('coca-cola') ? 'coca-cola' : null;
+  const tamano = marca && TAMANOS_GASEOSA.find(([r]) => r.test(n))?.[1];
+  return tamano ? `/fotos/gaseosas/${marca}-${tamano}.webp` : null;
+}
 
 export const FOTOS = {
   // Comida
@@ -52,6 +67,8 @@ export function fotoDeProducto(nombre: string, categoria = ''): string {
   if (n.includes('chicha')) return FOTOS.chicha;
   if (n.includes('limonada')) return FOTOS.limonada;
   if (n.includes('maracuya')) return FOTOS.maracuya;
+  const gaseosa = fotoGaseosa(n);
+  if (gaseosa) return gaseosa;
   if (n.includes('inca kola')) return FOTOS.incaKola;
   if (n.includes('coca-cola')) return n.includes('vidrio') ? FOTOS.cocaColaVidrio : FOTOS.cocaColaGrande;
   if (n.includes('1.5') || n.includes('litro')) return FOTOS.gaseosaGrande;
@@ -71,7 +88,7 @@ export function fotoDeCategoria(nombre: string): string {
   const n = sinTildes(nombre);
   if (n.includes('combo')) return FOTOS.fuente;
   if (n.includes('mostrito')) return FOTOS.mostrito;
-  if (n.includes('gaseosa')) return FOTOS.cocaColaGrande;
+  if (n.includes('gaseosa')) return '/fotos/gaseosas/inca-kola-1-5-l.webp';
   if (n.includes('bebida') || n.includes('refresco')) return FOTOS.chicha;
   if (n.includes('extra') || n.includes('guarnic')) return FOTOS.papas;
   if (n.includes('pollo')) return FOTOS.cuarto;
