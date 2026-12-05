@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Anton, Poppins } from 'next/font/google';
 import { RegistrarSW } from '@/components/RegistrarSW';
+import { TituloVentana } from '@/components/TituloVentana';
 import { LecturaComensal } from '@/components/comensal/Lectura';
 import './globals.css';
 
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         {children}
         <RegistrarSW />
+        <TituloVentana />
         <LecturaComensal />
       </body>
     </html>
