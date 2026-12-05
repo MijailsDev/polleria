@@ -77,9 +77,10 @@ export function fotoDeProducto(nombre: string, categoria = ''): string {
   if (n.includes('ensalada')) return FOTOS.ensalada;
   if (n.includes('papa')) return FOTOS.papas;
   if (n.includes('entero')) return FOTOS.polloEntero;
-  if (n.includes('1/2') || n.includes('medio')) return FOTOS.polloParrilla;
-  if (n.includes('1/8')) return FOTOS.trozado;
-  if (n.includes('pollo') || n.includes('1/4')) return FOTOS.cuarto;
+  if (n.includes('1/2') || n.includes('medio')) return '/fotos/pollos/medio-pollo.webp';
+  if (n.includes('1/8')) return '/fotos/pollos/octavo-pollo.webp';
+  if (n.includes('1/4')) return '/fotos/pollos/cuarto-pollo.webp';
+  if (n.includes('pollo')) return FOTOS.cuarto;
   return FOTOS.fuente;
 }
 
