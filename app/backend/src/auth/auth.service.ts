@@ -48,6 +48,11 @@ export class AuthService {
     });
   }
 
+  /** Quita el bloqueo por PIN incorrectos (el administrador acaba de restablecer el PIN). */
+  desbloquear(usuarioId: string) {
+    this.bloqueados.delete(usuarioId);
+  }
+
   private async verificarPin(usuarioId: string, pin: string, ip?: string) {
     const hasta = this.bloqueados.get(usuarioId);
     if (hasta && hasta > Date.now()) {
@@ -64,6 +69,7 @@ export class AuthService {
         this.bloqueados.set(u.id, Date.now() + BLOQUEO_MS);
         await this.bitacora.registrar('BLOQUEO_PIN', 'usuario', u.id, u.id, { ip });
         this.alertas.avisar(`BLOQUEO_${u.id}`, `«${u.nombre}» quedó bloqueado 5 minutos por 5 PIN incorrectos seguidos (${ip ?? 'IP desconocida'}).`);
+        void this.alertas.avisarUsuario(u.id, 'Tu usuario fue bloqueado', `Alguien escribió 5 veces seguidas un PIN incorrecto con tu usuario (${ip ?? 'IP desconocida'}). Por seguridad, tu usuario quedó bloqueado 5 minutos. Si no fuiste tú, pídele al administrador que cambie tu PIN.`);
         throw new ForbiddenException('Usuario bloqueado 5 minutos por 5 intentos fallidos.');
       }
       throw new UnauthorizedException('PIN incorrecto');

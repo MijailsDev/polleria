@@ -15,12 +15,12 @@ export class AdminController {
   }
 
   @Post('usuarios')
-  crearUsuario(@Body() b: { nombre: string; rol: string; pin: string; password?: string }, @Req() req) {
+  crearUsuario(@Body() b: { nombre: string; rol: string; pin: string; password?: string; correo?: string | null }, @Req() req) {
     return this.admin.crearUsuario(b, req.usuario.sub);
   }
 
   @Patch('usuarios/:id')
-  editarUsuario(@Param('id') id: string, @Body() b: { nombre?: string; rol?: string; activo?: boolean; pin?: string; password?: string }, @Req() req) {
+  editarUsuario(@Param('id') id: string, @Body() b: { nombre?: string; rol?: string; activo?: boolean; pin?: string; password?: string; correo?: string | null }, @Req() req) {
     return this.admin.editarUsuario(id, b, req.usuario.sub);
   }
 

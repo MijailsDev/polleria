@@ -354,6 +354,7 @@ model usuario {
   creado_en             DateTime                @default(now()) @db.Timestamptz(6)
   totp_secreto          String?                 @db.VarChar(64)
   totp_activo           Boolean                 @default(false)
+  correo                String?                 @db.VarChar(120)
   bitacora              bitacora[]
   equipo                equipo[]
   movimiento_caja       movimiento_caja[]

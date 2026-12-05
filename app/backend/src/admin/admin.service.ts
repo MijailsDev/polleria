@@ -5,6 +5,9 @@ import { BitacoraService } from '../comun/bitacora.service';
 import { ConfigService } from '../comun/config.service';
 import { EventosGateway } from '../eventos/eventos.gateway';
 import { ComprobantesService } from '../caja/comprobantes.service';
+import { RE_CORREO } from '../perifericos/correo.service';
+import { AlertasSeguridadService } from '../auth/alertas-seguridad.service';
+import { AuthService } from '../auth/auth.service';
 
 const ROLES = ['MOZO', 'CAJERO', 'REPARTIDOR', 'ADMINISTRADOR'];
 const FRACCIONES = [0, 0.125, 0.25, 0.5, 1];
@@ -12,6 +15,14 @@ const DESTINOS = ['POLLERO', 'CAJA', 'COCINA_INTERNA'];
 
 const validarPin = (pin: string) => {
   if (!/^[0-9]{4,6}$/.test(pin)) throw new BadRequestException('El PIN debe tener de 4 a 6 números.');
+};
+/** Correo opcional del personal: '' o null lo borra; undefined no lo toca. */
+const normalizarCorreo = (c: string | null | undefined) => {
+  if (c === undefined) return undefined;
+  const v = (c ?? '').trim().toLowerCase();
+  if (!v) return null;
+  if (!RE_CORREO.test(v) || v.length > 120) throw new BadRequestException('Escribe un correo válido, por ejemplo nombre@gmail.com, o déjalo vacío.');
+  return v;
 };
 const validarPassword = (p: string) => {
   if (!p || p.length < 8) throw new BadRequestException('La contraseña del administrador debe tener al menos 8 caracteres.');
@@ -26,16 +37,19 @@ export class AdminService {
     private config: ConfigService,
     private eventos: EventosGateway,
     private comprobantes: ComprobantesService,
+    private alertas: AlertasSeguridadService,
+    private auth: AuthService,
   ) {}
 
   // ---------------------------------------------------------------- Usuarios (REQ-USR-04)
 
   async usuarios() {
     const us = await this.prisma.usuario.findMany({ orderBy: [{ activo: 'desc' }, { rol: 'asc' }, { nombre: 'asc' }] });
-    return us.map((u) => ({ id: u.id, nombre: u.nombre, rol: u.rol, activo: u.activo, creadoEn: u.creado_en, tienePassword: !!u.password_hash }));
+    return us.map((u) => ({ id: u.id, nombre: u.nombre, rol: u.rol, activo: u.activo, creadoEn: u.creado_en, tienePassword: !!u.password_hash, correo: u.correo }));
   }
 
-  async crearUsuario(d: { nombre: string; rol: string; pin: string; password?: string }, adminId: string) {
+  async crearUsuario(d: { nombre: string; rol: string; pin: string; password?: string; correo?: string | null }, adminId: string) {
+    const correo = normalizarCorreo(d.correo);
     if (!d.nombre?.trim()) throw new BadRequestException('Escribe el nombre.');
     if (!ROLES.includes(d.rol)) throw new BadRequestException('Elige un rol.');
     validarPin(d.pin);
@@ -46,14 +60,17 @@ export class AdminService {
         rol: d.rol,
         pin_hash: await bcrypt.hash(d.pin, 10),
         password_hash: d.rol === 'ADMINISTRADOR' ? await bcrypt.hash(d.password!, 10) : null,
+        correo: correo ?? null,
       },
     });
-    await this.bitacora.cambio('CREAR_USUARIO', 'usuario', u.id, adminId, null, { nombre: u.nombre, rol: u.rol });
+    await this.bitacora.cambio('CREAR_USUARIO', 'usuario', u.id, adminId, null, { nombre: u.nombre, rol: u.rol, correo: !!correo });
+    if (correo) await this.alertas.avisarUsuario(u.id, 'Tu cuenta del personal', 'El administrador te registró en el sistema del personal y anotó este correo para avisarte de lo que pase con tu cuenta: si tu usuario se bloquea por PIN incorrectos o si cambian tu PIN o tu contraseña.');
     return { id: u.id };
   }
 
   /** Cambia nombre, rol, PIN o contraseña; desactivar no borra para conservar el historial. */
-  async editarUsuario(id: string, d: { nombre?: string; rol?: string; activo?: boolean; pin?: string; password?: string }, adminId: string) {
+  async editarUsuario(id: string, d: { nombre?: string; rol?: string; activo?: boolean; pin?: string; password?: string; correo?: string | null }, adminId: string) {
+    const correo = normalizarCorreo(d.correo);
     const u = await this.prisma.usuario.findUnique({ where: { id } });
     if (!u) throw new NotFoundException('Usuario no encontrado');
     const rol = d.rol ?? u.rol;
@@ -71,6 +88,7 @@ export class AdminService {
         pin_hash: d.pin ? await bcrypt.hash(d.pin, 10) : undefined,
         password_hash: d.password ? await bcrypt.hash(d.password, 10) : undefined,
         intentos_fallidos: d.pin ? 0 : undefined,
+        correo,
       },
     });
     await this.bitacora.cambio('EDITAR_USUARIO', 'usuario', id, adminId, { nombre: u.nombre, rol: u.rol, activo: u.activo }, {
@@ -79,7 +97,13 @@ export class AdminService {
       activo: d.activo ?? u.activo,
       pinRestablecido: !!d.pin,
       passwordCambiada: !!d.password,
+      correoCambiado: correo !== undefined && correo !== u.correo,
     });
+    if (d.pin) this.auth.desbloquear(id); // con el PIN nuevo puede entrar de inmediato
+    // Avisos al empleado (al correo que queda guardado)
+    if (correo && correo !== u.correo) await this.alertas.avisarUsuario(id, 'Correo registrado', 'El administrador registró este correo en tu cuenta del personal. Aquí te avisaremos si tu usuario se bloquea por PIN incorrectos o si cambian tu PIN o tu contraseña.');
+    const cambios = [d.pin && 'tu PIN', d.password && 'tu contraseña'].filter(Boolean).join(' y ');
+    if (cambios) await this.alertas.avisarUsuario(id, `Cambiaron ${cambios}`, `El administrador cambió ${cambios} en el sistema del personal. Si tú no lo pediste, avísale de inmediato.`);
     return { ok: true };
   }
 

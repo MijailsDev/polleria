@@ -197,6 +197,7 @@ El servidor Edge es la fuente de verdad durante la operación del local; la nube
   * **REQ-USR-03:** El sistema debe solicitar el PIN del administrador para las acciones protegidas definidas en RN-04, registrando quién la solicitó, quién la autorizó, el motivo y la fecha y hora.
   * **REQ-USR-04:** El administrador debe poder crear usuarios, asignarles un rol, restablecer su PIN y desactivarlos; un usuario desactivado no se elimina para conservar su historial.
   * **REQ-USR-05:** El sistema debe permitir el cambio rápido de usuario en el terminal de caja sin cerrar el turno abierto.
+  * **REQ-USR-06:** El administrador debe poder registrar un **correo opcional** para cada usuario, con su consentimiento. El sistema debe avisarle por correo cuando su usuario se bloquee por PIN incorrectos o cuando cambien su PIN o su contraseña, y debe enviar a los administradores con correo una **copia de cada alerta de seguridad** del local, además del aviso por WhatsApp al dueño. Al restablecer el PIN, el bloqueo se levanta de inmediato.
 * **Respuesta ante errores y entradas inválidas:**
   * PIN incorrecto: mensaje *"PIN incorrecto"* sin indicar si el usuario existe. Tras 5 intentos fallidos, el usuario se bloquea 5 minutos y se registra el evento en la bitácora.
   * Acción no permitida para el rol: el botón no se muestra; si se intenta por URL directa, el sistema responde *"No tiene permisos para esta operación"*.

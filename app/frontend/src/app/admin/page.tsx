@@ -67,11 +67,11 @@ export default function PaginaAdmin() {
 
 // ---------------------------------------------------------------- Usuarios (REQ-USR-04)
 
-interface Usuario { id: string; nombre: string; rol: Rol; activo: boolean; tienePassword: boolean }
+interface Usuario { id: string; nombre: string; rol: Rol; activo: boolean; tienePassword: boolean; correo: string | null }
 
 function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
   const [lista, setLista] = useState<Usuario[]>([]);
-  const [nuevo, setNuevo] = useState({ nombre: '', rol: 'MOZO' as Rol, pin: '', password: '' });
+  const [nuevo, setNuevo] = useState({ nombre: '', rol: 'MOZO' as Rol, pin: '', password: '', correo: '' });
   const [pinNuevo, setPinNuevo] = useState<Record<string, string>>({});
   const cargar = useCallback(() => api<Usuario[]>('GET', '/admin/usuarios').then(setLista).catch((e) => alAviso({ texto: e.message, tipo: 'error' })), [alAviso]);
   useEffect(() => {
@@ -85,11 +85,12 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
       <section className="tarjeta overflow-x-auto p-4">
-        <table className="w-full min-w-[620px] text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead className="text-left text-xs uppercase text-slate-500">
             <tr>
               <th className="py-1">Nombre</th>
               <th>Rol</th>
+              <th>Correo para avisos</th>
               <th>Restablecer PIN</th>
               <th>Activo</th>
             </tr>
@@ -106,6 +107,16 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
                       <option key={r}>{r}</option>
                     ))}
                   </select>
+                </td>
+                <td className="pr-2">
+                  <input
+                    className="campo min-h-10"
+                    type="email"
+                    placeholder="(sin correo)"
+                    defaultValue={u.correo ?? ''}
+                    aria-label={`Correo de ${u.nombre}`}
+                    onBlur={(e) => e.target.value.trim().toLowerCase() !== (u.correo ?? '') && guardar(() => api('PATCH', `/admin/usuarios/${u.id}`, { correo: e.target.value }), e.target.value.trim() ? `Correo de ${u.nombre} guardado: se le envió un aviso` : `Correo de ${u.nombre} quitado`)}
+                  />
                 </td>
                 <td className="pr-2">
                   <div className="flex gap-1">
@@ -127,6 +138,9 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
           </tbody>
         </table>
         <p className="mt-2 text-xs text-slate-500">Un usuario desactivado no se borra: su historial queda en ventas, turnos y bitácora.</p>
+        <p className="mt-1 text-xs text-slate-500">
+          Correo para avisos (opcional): al empleado le llega un aviso si su usuario se bloquea por PIN incorrectos o si cambian su PIN o su contraseña. Los administradores con correo reciben además una copia de cada alerta de seguridad del local. Anótalo solo con el permiso del empleado.
+        </p>
       </section>
       <section className="tarjeta space-y-2 p-4">
         <h3 className="font-bold">Nuevo usuario</h3>
@@ -138,10 +152,12 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
         </select>
         <input className="campo" type="password" inputMode="numeric" maxLength={6} placeholder="PIN (4 a 6 números)" value={nuevo.pin} onChange={(e) => setNuevo({ ...nuevo, pin: e.target.value.replace(/\D/g, '') })} />
         {nuevo.rol === 'ADMINISTRADOR' && <input className="campo" type="password" placeholder="Contraseña (mín. 8 caracteres)" value={nuevo.password} onChange={(e) => setNuevo({ ...nuevo, password: e.target.value })} />}
+        <input className="campo" type="email" placeholder="Correo para avisos (opcional)" value={nuevo.correo} onChange={(e) => setNuevo({ ...nuevo, correo: e.target.value })} />
+        {nuevo.correo.trim() && <p className="text-xs text-slate-500">Solo con permiso del empleado. Se usa únicamente para avisos de seguridad de su cuenta.</p>}
         <button
           className="btn-primario w-full"
           disabled={!nuevo.nombre.trim() || nuevo.pin.length < 4}
-          onClick={() => guardar(() => api('POST', '/admin/usuarios', nuevo), `Usuario ${nuevo.nombre} creado`).then(() => setNuevo({ nombre: '', rol: 'MOZO', pin: '', password: '' }))}
+          onClick={() => guardar(() => api('POST', '/admin/usuarios', nuevo), `Usuario ${nuevo.nombre} creado`).then(() => setNuevo({ nombre: '', rol: 'MOZO', pin: '', password: '', correo: '' }))}
         >
           Crear usuario
         </button>

@@ -30,4 +30,5 @@ escribir('3_seguridad', 'Equipos vinculados y verificación en dos pasos: 08_seg
 escribir('4_octavos', 'Presas del octavo de pollo: 09_octavos.', ['09_octavos.sql']);
 escribir('5_clientes_frecuentes', 'Programa de clientes frecuentes: 10_clientes_frecuentes.', ['10_clientes_frecuentes.sql']);
 escribir('6_bebidas', 'Gaseosas por marca y refrescos por vaso o jarra: 11_bebidas.', ['11_bebidas.sql']);
+escribir('7_correo_personal', 'Correo del personal para avisos de seguridad: 12_correo_personal.', ['12_correo_personal.sql']);
 console.log('Migraciones generadas en', migraciones);
