@@ -24,6 +24,6 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Archivos estáticos, íconos, manifiesto y service worker quedan fuera del filtro
-  matcher: ['/((?!_next/|iconos/|favicon.ico|sw.js|offline.html|manifest.webmanifest|robots.txt).*)'],
+  // Archivos estáticos, íconos, fotos de la carta, manifiesto y service worker quedan fuera del filtro
+  matcher: ['/((?!_next/|iconos/|fotos/|favicon.ico|sw.js|offline.html|manifest.webmanifest|robots.txt).*)'],
 };
