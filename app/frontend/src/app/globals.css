@@ -119,6 +119,13 @@ table td {
   @apply min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base outline-none transition placeholder:text-slate-400 focus:border-brasa-600 focus:ring-4 focus:ring-brasa-100;
 }
 
+/* PIN que se escriben para otra persona (Administración → Usuarios): se ocultan con puntos
+   pero no son campos de contraseña, así el navegador no los autocompleta ni ofrece guardarlos */
+.campo-secreto {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
 @keyframes entrar {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }

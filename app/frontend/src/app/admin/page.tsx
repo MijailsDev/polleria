@@ -73,6 +73,7 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
   const [lista, setLista] = useState<Usuario[]>([]);
   const [nuevo, setNuevo] = useState({ nombre: '', rol: 'MOZO' as Rol, pin: '', password: '', correo: '' });
   const [pinNuevo, setPinNuevo] = useState<Record<string, string>>({});
+  const [correoNuevo, setCorreoNuevo] = useState<Record<string, string>>({});
   const cargar = useCallback(() => api<Usuario[]>('GET', '/admin/usuarios').then(setLista).catch((e) => alAviso({ texto: e.message, tipo: 'error' })), [alAviso]);
   useEffect(() => {
     cargar();
@@ -85,7 +86,7 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
       <section className="tarjeta overflow-x-auto p-4">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[960px] text-sm">
           <thead className="text-left text-xs uppercase text-slate-500">
             <tr>
               <th className="py-1">Nombre</th>
@@ -109,18 +110,39 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
                   </select>
                 </td>
                 <td className="pr-2">
-                  <input
-                    className="campo min-h-10"
-                    type="email"
-                    placeholder="(sin correo)"
-                    defaultValue={u.correo ?? ''}
-                    aria-label={`Correo de ${u.nombre}`}
-                    onBlur={(e) => e.target.value.trim().toLowerCase() !== (u.correo ?? '') && guardar(() => api('PATCH', `/admin/usuarios/${u.id}`, { correo: e.target.value }), e.target.value.trim() ? `Correo de ${u.nombre} guardado: se le envió un aviso` : `Correo de ${u.nombre} quitado`)}
-                  />
+                  {(() => {
+                    const valor = correoNuevo[u.id] ?? u.correo ?? '';
+                    const cambio = valor.trim().toLowerCase() !== (u.correo ?? '');
+                    const guardarCorreo = () =>
+                      cambio &&
+                      guardar(
+                        // Tras guardar, el valor coincide con el guardado y el botón vuelve a desactivarse
+                        () => api('PATCH', `/admin/usuarios/${u.id}`, { correo: valor }),
+                        valor.trim() ? `Correo de ${u.nombre} guardado: se le envió un aviso` : `Correo de ${u.nombre} quitado`,
+                      );
+                    return (
+                      <div className="flex gap-1">
+                        <input
+                          className="campo min-h-10 min-w-0"
+                          type="email"
+                          name={`aviso-${u.id}`}
+                          autoComplete="off"
+                          placeholder="(sin correo)"
+                          value={valor}
+                          aria-label={`Correo de ${u.nombre}`}
+                          onChange={(e) => setCorreoNuevo({ ...correoNuevo, [u.id]: e.target.value })}
+                          onKeyDown={(e) => e.key === 'Enter' && guardarCorreo()}
+                        />
+                        <button className="btn-secundario min-h-10 px-3" disabled={!cambio} onClick={guardarCorreo}>
+                          Guardar
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="pr-2">
                   <div className="flex gap-1">
-                    <input className="campo min-h-10 w-24" type="password" inputMode="numeric" maxLength={6} placeholder="PIN nuevo" value={pinNuevo[u.id] ?? ''} onChange={(e) => setPinNuevo({ ...pinNuevo, [u.id]: e.target.value.replace(/\D/g, '') })} />
+                    <input className="campo campo-secreto min-h-10 w-24" type="text" name={`pin-${u.id}`} autoComplete="off" inputMode="numeric" maxLength={6} placeholder="PIN nuevo" value={pinNuevo[u.id] ?? ''} onChange={(e) => setPinNuevo({ ...pinNuevo, [u.id]: e.target.value.replace(/\D/g, '') })} />
                     <button
                       className="btn-secundario min-h-10 px-3"
                       disabled={(pinNuevo[u.id] ?? '').length < 4}
@@ -144,15 +166,15 @@ function Usuarios({ alAviso, miId }: { alAviso: Avisar; miId: string }) {
       </section>
       <section className="tarjeta space-y-2 p-4">
         <h3 className="font-bold">Nuevo usuario</h3>
-        <input className="campo" placeholder="Nombre" value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} />
+        <input className="campo" name="nuevo-empleado" autoComplete="off" placeholder="Nombre" value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} />
         <select className="campo" value={nuevo.rol} onChange={(e) => setNuevo({ ...nuevo, rol: e.target.value as Rol })}>
           {ROLES.map((r) => (
             <option key={r}>{r}</option>
           ))}
         </select>
-        <input className="campo" type="password" inputMode="numeric" maxLength={6} placeholder="PIN (4 a 6 números)" value={nuevo.pin} onChange={(e) => setNuevo({ ...nuevo, pin: e.target.value.replace(/\D/g, '') })} />
-        {nuevo.rol === 'ADMINISTRADOR' && <input className="campo" type="password" placeholder="Contraseña (mín. 8 caracteres)" value={nuevo.password} onChange={(e) => setNuevo({ ...nuevo, password: e.target.value })} />}
-        <input className="campo" type="email" placeholder="Correo para avisos (opcional)" value={nuevo.correo} onChange={(e) => setNuevo({ ...nuevo, correo: e.target.value })} />
+        <input className="campo campo-secreto" type="text" name="nuevo-pin" autoComplete="off" inputMode="numeric" maxLength={6} placeholder="PIN (4 a 6 números)" value={nuevo.pin} onChange={(e) => setNuevo({ ...nuevo, pin: e.target.value.replace(/\D/g, '') })} />
+        {nuevo.rol === 'ADMINISTRADOR' && <input className="campo" type="password" autoComplete="new-password" placeholder="Contraseña (mín. 8 caracteres)" value={nuevo.password} onChange={(e) => setNuevo({ ...nuevo, password: e.target.value })} />}
+        <input className="campo" type="email" name="nuevo-aviso" autoComplete="off" placeholder="Correo para avisos (opcional)" value={nuevo.correo} onChange={(e) => setNuevo({ ...nuevo, correo: e.target.value })} />
         {nuevo.correo.trim() && <p className="text-xs text-slate-500">Solo con permiso del empleado. Se usa únicamente para avisos de seguridad de su cuenta.</p>}
         <button
           className="btn-primario w-full"
