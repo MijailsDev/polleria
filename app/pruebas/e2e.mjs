@@ -37,7 +37,7 @@ if (!(await req('GET', '/turnos/actual', null, caja)).body) await req('POST', '/
 const carta = (await req('GET', '/carta')).body;
 const prods = carta.flatMap((c) => c.productos);
 const cuarto = prods.find((p) => p.nombre === '1/4 Pollo a la brasa');
-const gaseosa = prods.find((p) => p.nombre === 'Gaseosa personal 500 ml');
+const gaseosa = prods.find((p) => p.nombre === 'Vaso de maracuyá');
 const pecho = cuarto.grupos.find((g) => g.nombre === 'Presa').opciones.find((o) => o.nombre === 'Pecho con ala');
 const pierna = cuarto.grupos.find((g) => g.nombre === 'Presa').opciones.find((o) => o.nombre === 'Pierna con encuentro');
 const itemCuarto = (op = pecho) => ({ productoId: cuarto.id, cantidad: 1, opciones: [op.id] });
@@ -143,7 +143,7 @@ check('El repartidor ve su pedido, con cuánto paga y su boleta', miDel?.deliver
 check('El repartidor marca entregado', (await req('POST', `/despacho/${del.body.id}/estado`, { estado: 'ENTREGADO', enlaceBase: 'http://localhost:3000' }, repa)).status === 201);
 const pl = (await req('GET', '/repartidores/por-liquidar', null, caja)).body;
 const g = pl.find((x) => x.repartidorId === id('REPARTIDOR'));
-// El 1/4 de pollo cuesta S/ 26.00 en delivery (precio por canal de 06_produccion.sql) + gaseosa 4.50
+// El 1/4 de pollo cuesta S/ 26.00 en delivery (precio por canal de 06_produccion.sql) + vaso de maracuyá 4.50
 check('Liquidación: cobrar 30.50 y vuelto 19.50 (precio de delivery)', g?.cobrar === 30.5 && g.pedidos.some((p) => p.vuelto === 19.5), JSON.stringify(g));
 const liq = await req('POST', `/repartidores/${id('REPARTIDOR')}/liquidar`, { rendido: 30.5 }, caja);
 check('Liquidar repartidor', liq.status === 201 && liq.body.diferencia === 0, JSON.stringify(liq.body));
@@ -235,7 +235,7 @@ const pedC = await req('POST', '/pedidos', { mesaId: C.id, items: [itemCuarto(pi
 check('Pedido de mesa con pollo y gaseosas', pedC.status === 201, JSON.stringify(pedC.body));
 let bebidas = (await req('GET', '/bebidas', null, caja)).body;
 const bebC = bebidas.find((b) => b.id === pedC.body.pedidoId);
-check('Las gaseosas aparecen en el panel de bebidas de caja', bebC?.items.length === 1 && bebC.items[0].producto === gaseosa.nombre, JSON.stringify(bebC?.items));
+check('Los refrescos aparecen en el panel de bebidas de caja', bebC?.items.length === 1 && bebC.items[0].producto === gaseosa.nombre, JSON.stringify(bebC?.items));
 const comandaC = (await req('GET', '/cocina')).body.find((c) => c.id === pedC.body.pedidoId);
 check('La comanda del pollero no trae las bebidas como propias', comandaC && comandaC.items.find((i) => i.producto === gaseosa.nombre)?.cocina === false);
 check('Entregar bebidas', (await req('POST', `/bebidas/${pedC.body.pedidoId}/entregar`, null, caja)).status === 201);

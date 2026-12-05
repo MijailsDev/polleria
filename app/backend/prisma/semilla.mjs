@@ -35,6 +35,7 @@ if (mesas === 0) {
   console.log('Cargando carta, mesas y usuarios iniciales…');
   ejecutar('03_datos_iniciales.sql');
   ejecutar('06_produccion.sql'); // combo y precios de ejemplo (idempotente)
+  ejecutar('11_bebidas.sql'); // gaseosas por marca y refrescos (idempotente)
 } else {
   console.log(`La base ya tiene ${mesas} mesas: no se vuelve a cargar la carta.`);
 }

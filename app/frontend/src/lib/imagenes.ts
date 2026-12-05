@@ -24,6 +24,11 @@ export const FOTOS = {
   chicha: 'photo-1722239315387-5f12ffdf22c0', // jarra y vaso morados
   gaseosa: 'photo-1700328971815-854758899c06',
   gaseosaGrande: 'photo-1544241907-f3f1f5ded15a',
+  incaKola: 'photo-1746635748701-81a5ae05f3dc', // botella y vaso de gaseosa amarilla
+  cocaColaVidrio: 'photo-1562952546-12992a813a51', // botella de vidrio
+  cocaColaGrande: 'photo-1624552184280-9e9631bbeee9', // botella y vaso con hielo
+  limonada: 'photo-1651993737174-6890c1daef5b',
+  maracuya: 'photo-1571161473325-1594dece4499',
   mesaFamiliar: 'photo-1746635732995-ab5c6118d5a7',
   // Personal
   mozo: 'photo-1777680174389-e98bc55d8265',
@@ -45,6 +50,10 @@ export function fotoDeProducto(nombre: string, categoria = ''): string {
   if (n.includes('combo') || n.includes('familiar')) return FOTOS.fuente;
   if (n.includes('mostrito') || n.includes('arroz') || n.includes('chaufa')) return FOTOS.mostrito;
   if (n.includes('chicha')) return FOTOS.chicha;
+  if (n.includes('limonada')) return FOTOS.limonada;
+  if (n.includes('maracuya')) return FOTOS.maracuya;
+  if (n.includes('inca kola')) return FOTOS.incaKola;
+  if (n.includes('coca-cola')) return n.includes('vidrio') ? FOTOS.cocaColaVidrio : FOTOS.cocaColaGrande;
   if (n.includes('1.5') || n.includes('litro')) return FOTOS.gaseosaGrande;
   if (n.includes('gaseosa') || n.includes('bebida') || n.includes('refresco')) return FOTOS.gaseosa;
   if (n.includes('aji') || n.includes('crema') || n.includes('salsa')) return FOTOS.aji;
@@ -62,7 +71,8 @@ export function fotoDeCategoria(nombre: string): string {
   const n = sinTildes(nombre);
   if (n.includes('combo')) return FOTOS.fuente;
   if (n.includes('mostrito')) return FOTOS.mostrito;
-  if (n.includes('bebida')) return FOTOS.chicha;
+  if (n.includes('gaseosa')) return FOTOS.cocaColaGrande;
+  if (n.includes('bebida') || n.includes('refresco')) return FOTOS.chicha;
   if (n.includes('extra') || n.includes('guarnic')) return FOTOS.papas;
   if (n.includes('pollo')) return FOTOS.cuarto;
   return FOTOS.fuente;

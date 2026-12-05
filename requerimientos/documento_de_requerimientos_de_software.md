@@ -206,7 +206,7 @@ El servidor Edge es la fuente de verdad durante la operación del local; la nube
 * **Descripción:** Permite al dueño mantener la carta sin programar: productos, precios, presas, guarniciones, cremas, combos y a qué impresora va cada producto.
 * **Prioridad:** Alta.
 * **Acciones iniciadoras y comportamiento esperado:**
-  1. El administrador ingresa a *Carta* y crea o edita categorías (pollos, mostritos, porciones, extras, bebidas).
+  1. El administrador ingresa a *Carta* y crea o edita categorías (pollos, mostritos, porciones, extras, gaseosas y refrescos).
   2. Registra un producto con nombre, foto, descripción, precio, fracción de pollo que consume y destino de impresión.
   3. Asocia grupos de modificadores (por ejemplo, *Presa*: obligatorio, elegir 1) con sus opciones, recargos y efecto en inventario.
   4. Guarda; los cambios se publican al instante en la carta QR, en las tablets y en la caja.
@@ -218,6 +218,7 @@ El servidor Edge es la fuente de verdad durante la operación del local; la nube
   * **REQ-CAT-05:** El sistema debe permitir asignar a cada producto un **destino de impresión** (estación del pollero, caja/bebidas o cocina interna opcional).
   * **REQ-CAT-06:** El sistema debe permitir precios diferenciados por canal (salón, para llevar, delivery propio y aplicaciones externas) y productos visibles solo en ciertos canales (por ejemplo, *Pote de ají extra S/ 1.50* solo para llevar y delivery).
   * **REQ-CAT-07:** Al cambiar un precio, el sistema debe conservar el precio con el que se registró cada pedido anterior y guardar el historial de cambios con usuario y fecha.
+  * **REQ-CAT-08:** La carta debe ofrecer las gaseosas **por marca y tamaño** (Inca Kola y Coca-Cola), con preferencia por botellas de vidrio (300 ml, 625 ml y 1 L) además de las de 1.5 L y 2.25 L, y los refrescos de la casa (chicha morada, limonada y maracuyá) **por vaso o por jarra de 1 L**. Todas las bebidas se despachan desde la caja.
 * **Respuesta ante errores y entradas inválidas:**
   * Precio vacío, negativo o con más de dos decimales: *"Ingrese un precio válido mayor o igual a S/ 0.00"*.
   * Grupo obligatorio sin opciones: no se permite guardar el producto.

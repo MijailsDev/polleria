@@ -43,7 +43,7 @@ await req('POST', '/inventario/ingreso', { pollos: Math.ceil((CLIENTES * RONDAS)
 
 const carta = (await req('GET', '/carta')).flatMap((c) => c.productos);
 const cuarto = carta.find((p) => p.nombre === '1/4 Pollo a la brasa');
-const gaseosa = carta.find((p) => p.nombre === 'Gaseosa personal 500 ml');
+const gaseosa = carta.find((p) => p.nombre === 'Vaso de maracuyá');
 const presas = cuarto.grupos.find((g) => g.nombre === 'Presa').opciones;
 
 console.log(`Simulando ${CLIENTES} clientes × ${RONDAS} rondas contra ${API}…`);

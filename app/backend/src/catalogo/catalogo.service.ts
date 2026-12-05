@@ -14,7 +14,7 @@ export class CatalogoService {
       include: {
         producto: {
           where: { activo: true, ...(frecuente ? {} : { solo_frecuentes: false }) },
-          orderBy: { precio: 'asc' },
+          orderBy: [{ precio: 'asc' }, { nombre: 'desc' }], // a igual precio, Inca Kola antes que Coca-Cola
           include: {
             precio_canal: { where: { canal } },
             producto_foto: { select: { actualizado_en: true } },
