@@ -305,26 +305,46 @@ export default function CartaQR({ params }: { params: Promise<{ numero: string }
 
       {vista === 'carta' && (
         <>
+          {/* Tarjeta de fidelidad: color propio y botón claro para que el ojo vaya aquí primero */}
           <button
-            className={`mx-4 mt-3 flex w-[calc(100%-2rem)] items-center gap-3 rounded-2xl p-3 text-left ring-1 ${cliente?.frecuente ? 'bg-amber-50 ring-amber-300' : 'bg-brasa-50 ring-brasa-100'}`}
+            className={`relative mx-4 mt-3 block w-[calc(100%-2rem)] overflow-hidden rounded-2xl p-4 text-left shadow-lg ring-1 transition active:scale-[0.99] ${
+              cliente?.frecuente
+                ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-600 text-amber-950 ring-amber-500'
+                : 'bg-gradient-to-br from-brasa-950 via-brasa-800 to-brasa-600 text-white ring-brasa-900'
+            }`}
             onClick={() => setVerFrecuente(true)}
           >
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-400 text-amber-950">
-              <Estrella llena className="h-6 w-6" />
+            <span aria-hidden className="brillo-club pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-white/25" />
+            <span aria-hidden className="pointer-events-none absolute -right-6 -top-6 opacity-20">
+              <Estrella llena className="h-28 w-28" />
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-bold leading-tight text-slate-900">
-                {!cliente ? '¿Vienes seguido?' : cliente.frecuente ? 'Eres Cliente frecuente' : `Hola${cliente.nombre ? `, ${cliente.nombre.split(' ')[0]}` : ''} · ${cliente.compras} de ${cliente.meta} compras`}
-              </span>
-              <span className="block text-sm leading-snug text-slate-600">
-                {!cliente
-                  ? 'Identifícate con tu celular o correo y desbloquea combos exclusivos.'
-                  : cliente.frecuente
-                    ? 'Tus combos exclusivos están en «Para clientes frecuentes».'
-                    : `Te faltan ${cliente.faltan} para tus combos exclusivos.`}
-              </span>
+            <span className={`relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wider ${cliente?.frecuente ? 'bg-amber-950 text-amber-300' : 'bg-amber-400 text-amber-950'}`}>
+              <Estrella llena className="h-3.5 w-3.5" /> Clientes frecuentes
             </span>
-            <span aria-hidden className="text-2xl text-slate-400">›</span>
+            <span className="relative mt-2 block text-xl font-extrabold leading-tight">
+              {!cliente
+                ? 'Tu compra de hoy ya suma'
+                : cliente.frecuente
+                  ? `¡${cliente.nombre ? cliente.nombre.split(' ')[0] + ', eres' : 'Eres'} Cliente frecuente!`
+                  : `Hola${cliente.nombre ? `, ${cliente.nombre.split(' ')[0]}` : ''}: te faltan ${cliente.faltan} ${cliente.faltan === 1 ? 'compra' : 'compras'}`}
+            </span>
+            {cliente && !cliente.frecuente && (
+              <span className="relative mt-3 flex gap-1.5" role="img" aria-label={`${cliente.compras} de ${cliente.meta} compras`}>
+                {Array.from({ length: cliente.meta }, (_, i) => (
+                  <span key={i} className={`h-2.5 flex-1 rounded-full ${i < cliente.compras ? 'bg-amber-400' : 'bg-white/25'}`} />
+                ))}
+              </span>
+            )}
+            <span className={`relative mt-1.5 block text-sm leading-snug ${cliente?.frecuente ? 'text-amber-950/80' : 'text-white/85'}`}>
+              {!cliente
+                ? 'Junta compras y desbloquea combos exclusivos. Regístrate gratis con tu celular o correo.'
+                : cliente.frecuente
+                  ? 'Tus combos exclusivos ya están en «Para clientes frecuentes».'
+                  : `${cliente.compras} de ${cliente.meta} compras · luego tus combos exclusivos`}
+            </span>
+            <span className={`relative mt-3 inline-flex min-h-11 items-center gap-1 rounded-full px-5 text-base font-extrabold shadow ${cliente?.frecuente ? 'bg-amber-950 text-amber-200' : 'bg-white text-brasa-900'}`}>
+              {!cliente ? 'Unirme gratis' : cliente.frecuente ? 'Ver mis beneficios' : 'Ver mi avance'} <span aria-hidden>›</span>
+            </span>
           </button>
           <div className="relative px-4 pt-4">
             <Lupa className="pointer-events-none absolute left-8 top-1/2 mt-2 h-5 w-5 -translate-y-1/2 text-slate-500" />
