@@ -1,6 +1,6 @@
 'use client';
 import { Ico } from '@/components/Ico';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { soles } from '@/lib/util';
 import { FotoYDescripcion } from './FotoProducto';
@@ -65,6 +65,23 @@ export function CartaAdmin({ alAviso }: { alAviso: Avisar }) {
     }
   }
 
+  // Cambios rápidos (casillas y listas): se ven al instante y se guardan por detrás. Si el
+  // servidor los rechaza, se recarga la carta y la casilla vuelve a como estaba.
+  const pendientes = useRef(0);
+  async function cambiarAlInstante(id: string, cambios: Partial<ProductoA>, datos: Record<string, unknown>, ok: string) {
+    setCarta((cs) => cs.map((c) => ({ ...c, productos: c.productos.map((x) => (x.id === id ? { ...x, ...cambios } : x)) })));
+    alAviso({ texto: ok, tipo: 'ok' });
+    pendientes.current++;
+    try {
+      await api('PATCH', `/admin/productos/${id}`, datos);
+    } catch (e: any) {
+      alAviso({ texto: `No se guardó: ${e.message}`, tipo: 'error' });
+    } finally {
+      // Se sincroniza con el servidor cuando ya no queda ningún cambio en camino
+      if (--pendientes.current === 0) cargar();
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="tarjeta flex flex-wrap items-center gap-2 p-4">
@@ -103,7 +120,7 @@ export function CartaAdmin({ alAviso }: { alAviso: Avisar }) {
               </thead>
               <tbody>
                 {c.productos.map((p) => (
-                  <FilaProducto key={p.id} p={p} todos={carta.flatMap((x) => x.productos)} abierto={abierto === p.id} alAbrir={() => setAbierto(abierto === p.id ? null : p.id)} guardar={guardar} />
+                  <FilaProducto key={p.id} p={p} todos={carta.flatMap((x) => x.productos)} abierto={abierto === p.id} alAbrir={() => setAbierto(abierto === p.id ? null : p.id)} guardar={guardar} alInstante={cambiarAlInstante} />
                 ))}
                 <tr className="border-t border-slate-100">
                   <td className="py-2 pr-2">
@@ -146,7 +163,9 @@ export function CartaAdmin({ alAviso }: { alAviso: Avisar }) {
   );
 }
 
-function FilaProducto({ p, todos, abierto, alAbrir, guardar }: { p: ProductoA; todos: ProductoA[]; abierto: boolean; alAbrir: () => void; guardar: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+type AlInstante = (id: string, cambios: Partial<ProductoA>, datos: Record<string, unknown>, ok: string) => Promise<void>;
+
+function FilaProducto({ p, todos, abierto, alAbrir, guardar, alInstante }: { p: ProductoA; todos: ProductoA[]; abierto: boolean; alAbrir: () => void; guardar: (fn: () => Promise<unknown>, ok: string) => Promise<void>; alInstante: AlInstante }) {
   const [componente, setComponente] = useState({ id: '', cantidad: '1' });
   const disponibles = todos.filter((x) => x.id !== p.id && x.activo && x.componentes.length === 0 && !p.componentes.some((c) => c.id === x.id));
   const editar = (datos: Record<string, unknown>, ok = 'Producto actualizado') => guardar(() => api('PATCH', `/admin/productos/${p.id}`, datos), ok);
@@ -167,7 +186,7 @@ function FilaProducto({ p, todos, abierto, alAbrir, guardar }: { p: ProductoA; t
           />
         </td>
         <td className="pr-2">
-          <select className="campo min-h-10" value={p.fraccionPollo} onChange={(e) => editar({ fraccionPollo: Number(e.target.value) })}>
+          <select className="campo min-h-10" value={p.fraccionPollo} onChange={(e) => alInstante(p.id, { fraccionPollo: Number(e.target.value) }, { fraccionPollo: Number(e.target.value) }, 'Producto actualizado')}>
             {FRACCIONES.map(([v, t]) => (
               <option key={v} value={v}>
                 {t}
@@ -176,7 +195,7 @@ function FilaProducto({ p, todos, abierto, alAbrir, guardar }: { p: ProductoA; t
           </select>
         </td>
         <td className="pr-2">
-          <select className="campo min-h-10" value={p.destino} onChange={(e) => editar({ destino: e.target.value })}>
+          <select className="campo min-h-10" value={p.destino} onChange={(e) => alInstante(p.id, { destino: e.target.value }, { destino: e.target.value }, 'Producto actualizado')}>
             {DESTINOS.map(([v, t]) => (
               <option key={v} value={v}>
                 {t}
@@ -185,7 +204,7 @@ function FilaProducto({ p, todos, abierto, alAbrir, guardar }: { p: ProductoA; t
           </select>
         </td>
         <td>
-          <input type="checkbox" className="h-5 w-5" checked={p.activo} onChange={(e) => editar({ activo: e.target.checked }, e.target.checked ? 'Producto activado' : 'Producto oculto de la carta')} />
+          <input type="checkbox" className="h-5 w-5" checked={p.activo} onChange={(e) => alInstante(p.id, { activo: e.target.checked }, { activo: e.target.checked }, e.target.checked ? `${p.nombre}: activado` : `${p.nombre}: oculto de la carta`)} />
         </td>
         <td>
           <button className="rounded-lg px-2 py-1 text-xs font-semibold text-brasa-700 hover:bg-brasa-50" onClick={alAbrir}>
@@ -203,7 +222,7 @@ function FilaProducto({ p, todos, abierto, alAbrir, guardar }: { p: ProductoA; t
                   type="checkbox"
                   className="mt-1 h-5 w-5"
                   checked={!!p.soloFrecuentes}
-                  onChange={(e) => editar({ soloFrecuentes: e.target.checked }, e.target.checked ? `${p.nombre}: solo para clientes frecuentes` : `${p.nombre}: visible para todos`)}
+                  onChange={(e) => alInstante(p.id, { soloFrecuentes: e.target.checked }, { soloFrecuentes: e.target.checked }, e.target.checked ? `${p.nombre}: solo para clientes frecuentes` : `${p.nombre}: visible para todos`)}
                 />
                 <span>
                   <b>Solo clientes frecuentes</b>
