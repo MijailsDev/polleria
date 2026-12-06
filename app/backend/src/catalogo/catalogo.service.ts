@@ -44,7 +44,8 @@ export class CatalogoService {
         // Un combo se muestra agotado si falta alguno de sus componentes
         agotado: p.agotado || p.componentes.some((c) => c.componente.agotado || !c.componente.activo),
         soloFrecuentes: p.solo_frecuentes,
-        componentes: p.componentes.map((c) => `${c.cantidad} ${c.componente.nombre}`),
+        // «1 Pollo entero» ya lleva la cantidad en el nombre: no se repite el 1
+        componentes: p.componentes.map((c) => (c.cantidad === 1 && /^\d/.test(c.componente.nombre) ? c.componente.nombre : `${c.cantidad} ${c.componente.nombre}`)),
         grupos: p.grupo_modificador.map((g) => ({
           id: g.id,
           nombre: g.nombre,

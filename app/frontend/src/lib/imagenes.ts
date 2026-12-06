@@ -62,6 +62,8 @@ const sinTildes = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 /** Foto por defecto de un producto según su nombre (si no tiene foto propia). */
 export function fotoDeProducto(nombre: string, categoria = ''): string {
   const n = sinTildes(`${nombre} ${categoria}`);
+  // Promos de una porción: la foto de esa porción (no la fuente familiar de los combos)
+  if (n.includes('promo') && n.includes('1/4')) return '/fotos/pollos/cuarto-pollo.webp';
   if (n.includes('combo') || n.includes('familiar')) return FOTOS.fuente;
   if (n.includes('mostrito') || n.includes('arroz') || n.includes('chaufa')) return FOTOS.mostrito;
   if (n.includes('chicha')) return FOTOS.chicha;

@@ -68,6 +68,8 @@ try {
   Ejecutar 'polleria_app' 'polleria' '11_bebidas.sql'
   Ejecutar 'polleria_app' 'polleria' '12_correo_personal.sql'
   Ejecutar 'polleria_app' 'polleria' '13_canal_whatsapp.sql'
+  Ejecutar 'polleria_app' 'polleria' '14_combo_familiar_ensalada.sql'
+  Ejecutar 'polleria_app' 'polleria' '15_promo_fin_de_semana.sql'
   Ejecutar 'polleria_app' 'polleria' '04_verificar.sql'
 
   # Cadena de conexión para el backend (el archivo .env no se sube a GitHub)
