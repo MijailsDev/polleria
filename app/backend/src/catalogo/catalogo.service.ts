@@ -46,7 +46,8 @@ export class CatalogoService {
         soloFrecuentes: p.solo_frecuentes,
         // «1 Pollo entero» ya lleva la cantidad en el nombre: no se repite el 1
         componentes: p.componentes.map((c) => (c.cantidad === 1 && /^\d/.test(c.componente.nombre) ? c.componente.nombre : `${c.cantidad} ${c.componente.nombre}`)),
-        grupos: p.grupo_modificador.map((g) => ({
+        // Un grupo opcional sin ninguna opción disponible no ofrece nada: no se muestra
+        grupos: p.grupo_modificador.filter((g) => g.obligatorio || g.opcion_modificador.some((o) => !o.agotado)).map((g) => ({
           id: g.id,
           nombre: g.nombre,
           obligatorio: g.obligatorio,
