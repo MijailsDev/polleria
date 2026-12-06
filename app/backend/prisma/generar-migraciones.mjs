@@ -34,4 +34,5 @@ escribir('7_correo_personal', 'Correo del personal para avisos de seguridad: 12_
 escribir('8_canal_whatsapp', 'Canal de WhatsApp del local: 13_canal_whatsapp.', ['13_canal_whatsapp.sql']);
 // Prisma ordena las carpetas como texto («10_» quedaría antes que «1_»): las siguientes van como 9a_, 9b_…
 escribir('9_promociones', 'Combo familiar con ensalada y promo fin de semana: 14 y 15.', ['14_combo_familiar_ensalada.sql', '15_promo_fin_de_semana.sql']);
+escribir('9a_precios_y_delivery', 'Precios de los pollos y delivery gratis con mínimo: 16 y 17.', ['16_precios_pollos.sql', '17_delivery_gratis.sql']);
 console.log('Migraciones generadas en', migraciones);

@@ -24,6 +24,7 @@ const POR_DEFECTO: Record<string, unknown> = {
   frecuente_dias: 60,
   frecuente_monto_minimo: 10,
   canal_whatsapp: '',
+  delivery_monto_minimo: 30,
 };
 
 /** Parámetros del local que el administrador cambia sin programar (tabla configuracion). */

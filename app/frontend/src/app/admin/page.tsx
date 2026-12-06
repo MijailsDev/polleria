@@ -254,6 +254,7 @@ const ETIQUETA: Record<string, string> = {
   frecuente_dias: 'Cliente frecuente: días que se cuentan',
   frecuente_monto_minimo: 'Cliente frecuente: compra mínima (S/)',
   canal_whatsapp: 'Canal de WhatsApp (enlace)',
+  delivery_monto_minimo: 'Delivery gratis: pedido mínimo (S/)',
 };
 
 function Configuracion({ alAviso }: { alAviso: Avisar }) {

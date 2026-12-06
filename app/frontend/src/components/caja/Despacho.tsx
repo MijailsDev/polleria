@@ -258,6 +258,11 @@ function NuevoPedido({ canal, alCerrar, alTerminar }: { canal: 'LLEVAR' | 'DELIV
   const [programar, setProgramar] = useState(false);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const set = (k: keyof typeof d, v: string) => setD((x) => ({ ...x, [k]: v }));
+  // Pedido mínimo del delivery gratis (Configuración → delivery_monto_minimo)
+  const [minimo, setMinimo] = useState(0);
+  useEffect(() => {
+    if (canal === 'DELIVERY') api<{ deliveryMinimo?: number }>('GET', '/reclamos/proveedor').then((r) => setMinimo(r.deliveryMinimo ?? 0)).catch(() => {});
+  }, [canal]);
 
   async function buscar(cel: string) {
     set('celular', cel);
@@ -295,6 +300,7 @@ function NuevoPedido({ canal, alCerrar, alTerminar }: { canal: 'LLEVAR' | 'DELIV
           )}
           <input className="campo" placeholder="Referencia" value={d.referencia} onChange={(e) => set('referencia', e.target.value)} />
           <input className="campo" inputMode="decimal" placeholder="Paga con (S/) · contra entrega" value={d.pagaCon} onChange={(e) => set('pagaCon', e.target.value)} />
+          {minimo > 0 && <p className="rounded-lg bg-green-50 px-2 py-1 text-xs font-semibold text-green-800">Delivery gratis desde S/ {minimo.toFixed(2)}</p>}
         </>
       )}
       {canal === 'APP_EXTERNA' && <input className="campo" placeholder="Código de la app (ej.: PY-9421)" value={d.codigoPlataforma} onChange={(e) => set('codigoPlataforma', e.target.value.toUpperCase())} />}

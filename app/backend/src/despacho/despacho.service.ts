@@ -93,6 +93,12 @@ export class DespachoService {
         codigoPlataforma: d.codigoPlataforma,
         horaProgramada: hora,
       });
+      // Delivery gratis desde un monto mínimo: se revisa antes de mandar nada a cocina
+      const minimo = this.config.numero('delivery_monto_minimo');
+      if (d.canal === 'DELIVERY' && minimo > 0) {
+        const t = await recalcularCuenta(tx, cuenta.id);
+        if (t.total < aCentimos(minimo)) throw new BadRequestException(`El delivery gratis es desde S/ ${minimo.toFixed(2)}. Este pedido suma S/ ${aSoles(t.total).toFixed(2)}: falta S/ ${(minimo - aSoles(t.total)).toFixed(2)}.`);
+      }
       if (!hora) await this.pedidos.enviarACocina(tx, pedido.id);
       const c = await recalcularCuenta(tx, cuenta.id);
       if (d.canal === 'DELIVERY') {
