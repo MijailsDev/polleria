@@ -6,6 +6,8 @@ import QRCode from 'qrcode';
 import { api } from '@/lib/api';
 import { MODO, urlComensal } from '@/lib/modo';
 import { useSesion } from '@/lib/sesion';
+import { QrImagen, useCanalWhatsapp } from '@/components/CanalWhatsapp';
+import { Emblema } from '@/components/Logo';
 
 
 /**
@@ -19,6 +21,9 @@ export default function PaginaQR() {
   const [base, setBase] = useState('');
   const [imagenes, setImagenes] = useState<Record<string, string>>({});
   const [MESAS, setMesas] = useState<string[]>([]);
+  const canal = useCanalWhatsapp();
+  // Qué se imprime: los QR de las mesas o la hoja de stickers del canal de WhatsApp
+  const [hoja, setHoja] = useState<'mesas' | 'canal'>('mesas');
 
   useEffect(() => {
     if (!sesion) return;
@@ -42,12 +47,23 @@ export default function PaginaQR() {
         <Link href="/" className="font-bold">
           ← Inicio
         </Link>
-        <h1 className="text-2xl font-extrabold">Códigos QR de las mesas</h1>
+        <h1 className="text-2xl font-extrabold">{hoja === 'mesas' ? 'Códigos QR de las mesas' : 'Stickers del canal de WhatsApp'}</h1>
         <div className="flex-1" />
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1" role="tablist" aria-label="Qué imprimir">
+          {(['mesas', 'canal'] as const).map((h) => (
+            <button key={h} role="tab" aria-selected={hoja === h} className={`min-h-10 rounded-lg px-3 text-sm font-semibold ${hoja === h ? 'bg-brasa-700 text-white' : 'text-slate-600'}`} onClick={() => setHoja(h)}>
+              {h === 'mesas' ? 'Mesas' : 'Canal de WhatsApp'}
+            </button>
+          ))}
+        </div>
         <button className="btn-primario" onClick={() => window.print()}>
           <Ico n="impresora" /> Imprimir
         </button>
       </div>
+      {hoja === 'canal' ? (
+        <HojaCanal canal={canal} />
+      ) : (
+      <>
       {faltaDominio && (
         <div className="no-imprimir mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
           Falta <code>NEXT_PUBLIC_URL_COMENSAL</code> en este proyecto de Vercel: los QR apuntarían al sitio del personal. Agrégala con la dirección del sitio del comensal y vuelve a desplegar.
@@ -71,6 +87,41 @@ export default function PaginaQR() {
           </a>
         ))}
       </div>
+      </>
+      )}
     </main>
+  );
+}
+
+/**
+ * Hoja A4 de stickers con el QR del canal de WhatsApp: 3 × 4 = 12 por hoja, para las mesas,
+ * la caja y las bolsas de delivery. Se recortan por la línea punteada.
+ */
+function HojaCanal({ canal }: { canal: string | null }) {
+  if (!canal)
+    return (
+      <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        Todavía no hay canal de WhatsApp. Pega su enlace en <b>Administración → Configuración → Canal de WhatsApp (enlace)</b>.
+      </div>
+    );
+  return (
+    <>
+      <p className="no-imprimir mb-4 text-sm text-slate-600">
+        12 stickers por hoja A4. Imprime en papel adhesivo y recorta por la línea punteada. El QR abre <b className="break-all">{canal}</b>
+      </p>
+      <div className="hoja-stickers grid grid-cols-3 gap-0 bg-white">
+        {Array.from({ length: 12 }, (_, i) => (
+          <div key={i} className="flex flex-col items-center justify-center border border-dashed border-slate-300 px-2 py-3 text-center">
+            <div className="flex items-center gap-1.5">
+              <Emblema className="h-7 w-7" />
+              <span className="font-titulo text-lg uppercase leading-none tracking-wide text-brasa-900">La Brasa Dorada</span>
+            </div>
+            <QrImagen contenido={canal} tam={300} alt="QR del canal de WhatsApp" className="my-2 h-32 w-32" />
+            <div className="text-sm font-extrabold leading-tight text-[#0f7a40]">¡Únete a nuestro canal de WhatsApp!</div>
+            <div className="text-xs text-slate-600">Promos y combos del día · Nadie ve tu número</div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

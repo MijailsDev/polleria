@@ -150,6 +150,9 @@ table td {
 
 @media print {
   .no-imprimir { display: none !important; }
+  /* Hoja de stickers del canal: 3 × 4 en A4, con los colores del local */
+  .hoja-stickers { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hoja-stickers > div { height: 66mm; break-inside: avoid; }
   body { background: #fff; }
 }
 

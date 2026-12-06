@@ -31,4 +31,5 @@ escribir('4_octavos', 'Presas del octavo de pollo: 09_octavos.', ['09_octavos.sq
 escribir('5_clientes_frecuentes', 'Programa de clientes frecuentes: 10_clientes_frecuentes.', ['10_clientes_frecuentes.sql']);
 escribir('6_bebidas', 'Gaseosas por marca y refrescos por vaso o jarra: 11_bebidas.', ['11_bebidas.sql']);
 escribir('7_correo_personal', 'Correo del personal para avisos de seguridad: 12_correo_personal.', ['12_correo_personal.sql']);
+escribir('8_canal_whatsapp', 'Canal de WhatsApp del local: 13_canal_whatsapp.', ['13_canal_whatsapp.sql']);
 console.log('Migraciones generadas en', migraciones);

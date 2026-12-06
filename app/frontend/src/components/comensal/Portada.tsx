@@ -8,6 +8,7 @@ import { Foto } from '@/components/Foto';
 import { Logo } from '@/components/Logo';
 import { Celular, Libro, Ubicacion } from '@/components/Iconos';
 import { BotonLectura } from '@/components/comensal/Lectura';
+import { BotonCanal } from '@/components/CanalWhatsapp';
 
 const PASOS = [
   { titulo: 'Escanea el QR', texto: 'Está en tu mesa. Ábrelo con la cámara del celular, sin instalar nada.', img: FOTOS.salon },
@@ -20,7 +21,7 @@ const PASOS = [
  * o escribe la dirección a mano. Muestra el local y su carta; nada del personal.
  */
 export function Portada() {
-  const [local, setLocal] = useState<{ razonSocial: string; ruc: string; direccion: string } | null>(null);
+  const [local, setLocal] = useState<{ razonSocial: string; ruc: string; direccion: string; canalWhatsapp: string | null } | null>(null);
   const [carta, setCarta] = useState<Categoria[]>([]);
   useEffect(() => {
     api('GET', '/reclamos/proveedor').then(setLocal).catch(() => {});
@@ -114,6 +115,7 @@ export function Portada() {
             )}
           </div>
           <div className="flex flex-col gap-3 sm:items-end">
+            {local?.canalWhatsapp && <BotonCanal enlace={local.canalWhatsapp} claro />}
             <a href="/reclamaciones" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-5 font-bold text-brasa-900 hover:bg-amber-50">
               <Libro className="h-5 w-5" /> Libro de Reclamaciones
             </a>

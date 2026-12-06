@@ -430,6 +430,9 @@ export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
       .centro(`Representación impresa de la ${nombreTipo.toLowerCase()}`)
       .centro('Consulte su comprobante escaneando el QR')
       .centro('Libro de Reclamaciones disponible');
+    // Canal de WhatsApp del local: el cliente escanea y se une (nadie ve su número)
+    const canal = this.config.texto('canal_whatsapp');
+    if (canal) t.separador().centro('¡Únete a nuestro canal de WhatsApp!', true).centro('Promos y combos del día').qr(canal);
     await this.impresion.imprimir('CAJA', v.tipo, t);
     return { ok: true };
   }

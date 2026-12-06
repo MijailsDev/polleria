@@ -6,8 +6,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { EquipoNoVinculado, VerificandoEquipo } from '@/components/EquipoNoVinculado';
 import { hora, pitido, useEventos } from '@/lib/util';
+import { QrImagen } from '@/components/CanalWhatsapp';
 
-interface Linea { t: string; b?: boolean; g?: boolean; c?: boolean }
+interface Linea { t: string; b?: boolean; g?: boolean; c?: boolean; qr?: string }
 interface TicketImpreso { id: string; impresora: string; tipo: string; lineas: Linea[]; pitidos: number; estado: string; error: string | null; hora: string }
 interface Rollo { impresora: 'COCINA' | 'CAJA'; destino: { tipo: 'RED' | 'VIRTUAL'; ip: string | null }; tickets: TicketImpreso[] }
 
@@ -80,14 +81,18 @@ export default function PaginaImpresoras() {
                     {t.estado === 'ERROR' && <span className="font-bold text-red-700">NO IMPRESO</span>}
                   </div>
                   {t.error && <div className="mb-1 bg-red-100 p-1 text-[10px] text-red-800">{t.error}</div>}
-                  {t.lineas.map((l, i) => (
+                  {t.lineas.map((l, i) =>
+                    l.qr ? (
+                      <QrImagen key={i} contenido={l.qr} tam={160} alt="QR impreso" className="mx-auto my-1 h-32 w-32" />
+                    ) : (
                     <div
                       key={i}
                       className={`whitespace-pre-wrap break-words ${l.c ? 'text-center' : ''} ${l.b ? 'font-black' : ''} ${l.g ? 'text-[18px] leading-tight' : ''}`}
                     >
                       {l.t || ' '}
                     </div>
-                  ))}
+                    ),
+                  )}
                   {t.tipo !== 'GAVETA' && <div className="mt-3 border-t border-dashed border-stone-400 pt-1 text-center text-[10px] text-stone-400"><Ico n="tijera" /> corte</div>}
                 </article>
               ))}

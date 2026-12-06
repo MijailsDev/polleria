@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Headers, Patch, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Patch, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ClientesService } from './clientes.service';
 import { AuthGuard } from '../auth/auth.guard';
@@ -39,6 +40,19 @@ export class ClientesController {
   @Roles('ADMINISTRADOR')
   resumen() {
     return this.clientes.resumen();
+  }
+
+  /** Excel de los clientes que aceptaron promociones, para las listas de difusión. */
+  @Get('admin/clientes-frecuentes/promociones.xlsx')
+  @UseGuards(AuthGuard)
+  @Roles('ADMINISTRADOR')
+  async promocionesExcel(@Req() req, @Res() res: Response) {
+    const archivo = await this.clientes.promocionesExcel(req.usuario.sub);
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="clientes_promociones_${hoy}.xlsx"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(archivo);
   }
 
   private id(token?: string) {

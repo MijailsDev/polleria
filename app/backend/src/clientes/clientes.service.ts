@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import ExcelJS from 'exceljs';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../comun/prisma.service';
 import { ConfigService } from '../comun/config.service';
@@ -285,5 +286,41 @@ export class ClientesService {
       }),
       combosVendidos: exclusivos.map((e) => ({ nombre: e.nombre, cantidad: Number(e.cantidad) })),
     };
+  }
+  /**
+   * Excel con los clientes que aceptaron recibir promociones (Ley 29733: solo ellos).
+   * Sirve para armar a mano las listas de difusión de WhatsApp Business. Queda en la bitácora.
+   */
+  async promocionesExcel(usuarioId: string) {
+    // Excel guarda la fecha sin zona: se escribe en hora de Lima (UTC−5, sin horario de verano)
+    const horaLima = (d: Date) => new Date(d.getTime() - 5 * 3_600_000);
+    const lista = await this.prisma.cliente_frecuente.findMany({
+      where: { acepta_promociones: true },
+      orderBy: [{ acepta_promociones_en: 'desc' }],
+    });
+    const libro = new ExcelJS.Workbook();
+    libro.creator = 'Sistema para Pollerías';
+    libro.created = new Date();
+    const h = libro.addWorksheet('Promociones', { views: [{ state: 'frozen', ySplit: 3 }] });
+    h.columns = [{ width: 28 }, { width: 14 }, { width: 18 }, { width: 32 }, { width: 20 }, { width: 18 }];
+    h.mergeCells(1, 1, 1, 6);
+    h.getCell(1, 1).value = `${this.config.texto('razon_social')} · Clientes que aceptaron promociones (${lista.length})`;
+    h.getCell(1, 1).font = { bold: true, size: 14 };
+    const cab = h.getRow(3);
+    ['Nombre', 'Celular', 'WhatsApp (con 51)', 'Correo', 'Permiso desde', 'Cliente frecuente'].forEach((t, i) => {
+      const c = cab.getCell(i + 1);
+      c.value = t;
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8590C' } };
+    });
+    lista.forEach((c, i) => {
+      const r = h.getRow(4 + i);
+      r.values = [c.nombre ?? '(sin nombre)', c.celular ?? '', c.celular ? `51${c.celular}` : '', c.correo ?? '', c.acepta_promociones_en ? horaLima(c.acepta_promociones_en) : null, c.frecuente_desde ? 'Sí' : 'No'];
+      r.getCell(5).numFmt = 'dd/mm/yyyy hh:mm';
+    });
+    h.getCell(5 + lista.length, 1).value = 'Envía promociones solo a estas personas. Si alguien pide no recibir más, desactívalo desde la carta o quítalo de tu lista.';
+    h.getCell(5 + lista.length, 1).font = { italic: true, color: { argb: 'FF64748B' } };
+    await this.bitacora.registrar('CLIENTES_PROMOCIONES_EXPORTADOS', 'cliente_frecuente', null, usuarioId, { cantidad: lista.length });
+    return Buffer.from(await libro.xlsx.writeBuffer());
   }
 }

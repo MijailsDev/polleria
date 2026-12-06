@@ -8,6 +8,7 @@ import { PanelPago } from '@/components/comensal/PanelPago';
 import { Calificar } from '@/components/comensal/Calificar';
 import { BotonLectura } from '@/components/comensal/Lectura';
 import { ClienteFrecuente } from '@/components/comensal/ClienteFrecuente';
+import { BotonCanal, useCanalWhatsapp } from '@/components/CanalWhatsapp';
 import { EstadoCliente, leerCliente, olvidarCliente } from '@/lib/cliente';
 import { Foto } from '@/components/Foto';
 import { Emblema, Logo } from '@/components/Logo';
@@ -43,6 +44,7 @@ const fotoProducto = (p: Producto, categoria: string, ancho = 480) =>
 export default function CartaQR({ params }: { params: Promise<{ numero: string }> }) {
   const { numero } = use(params);
   const [demora, setDemora] = useState(false);
+  const canal = useCanalWhatsapp();
   const [token, setToken] = useState<string | null>(null);
   const [mesaId, setMesaId] = useState<string | null>(null);
   const [carta, setCarta] = useState<Categoria[]>([]);
@@ -547,6 +549,12 @@ export default function CartaQR({ params }: { params: Promise<{ numero: string }
         />
       )}
       {verFrecuente && <ClienteFrecuente cliente={cliente} alCambiar={cambiarCliente} alCerrar={() => setVerFrecuente(false)} />}
+      {canal && (
+        <div className="mt-8 flex flex-col items-center gap-1 px-4 text-center">
+          <BotonCanal enlace={canal} />
+          <p className="text-sm text-slate-600">Promos y combos del día. Nadie ve tu número.</p>
+        </div>
+      )}
       <footer className="mt-8 flex flex-wrap justify-center gap-x-5 px-4 text-sm text-slate-600">
         <a className="flex min-h-11 items-center gap-1 font-semibold underline" href="/reclamaciones">
           <Libro className="h-4 w-4" /> Libro de Reclamaciones

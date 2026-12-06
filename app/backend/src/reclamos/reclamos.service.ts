@@ -55,7 +55,7 @@ export class ReclamosService {
   ) {}
 
   proveedor() {
-    return { razonSocial: this.config.texto('razon_social'), ruc: this.config.texto('ruc_emisor'), direccion: this.config.texto('direccion_local') };
+    return { razonSocial: this.config.texto('razon_social'), ruc: this.config.texto('ruc_emisor'), direccion: this.config.texto('direccion_local'), canalWhatsapp: this.config.texto('canal_whatsapp') || null };
   }
 
   async registrar(e: ReclamoEntrada) {

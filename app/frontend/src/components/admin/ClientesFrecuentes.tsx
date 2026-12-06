@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, descargarArchivo } from '@/lib/api';
 import { soles } from '@/lib/util';
 import { Ico } from '@/components/Ico';
 
@@ -42,6 +42,22 @@ export function ClientesFrecuentes({ alAviso }: { alAviso: (a: { texto: string; 
         {dato('Clientes registrados', r.registrados, 'Con celular o correo confirmado')}
         {dato('Clientes frecuentes', r.frecuentes, `Cumplen la regla hoy`)}
         {dato('Aceptan promociones', r.conPermiso, 'Solo a ellos se les envían mensajes')}
+      </div>
+      <div className="tarjeta flex flex-wrap items-center gap-3 p-4">
+        <p className="flex-1 text-sm text-slate-600">
+          <b>Lista para promociones:</b> nombre y celular de quienes aceptaron recibirlas, con la fecha del permiso. Úsala para armar tus listas de difusión en WhatsApp Business. Nunca los agregues a un grupo: todos verían el número de todos.
+        </p>
+        <button
+          className="btn-primario min-h-10"
+          disabled={r.conPermiso === 0}
+          onClick={() =>
+            descargarArchivo('/admin/clientes-frecuentes/promociones.xlsx', `clientes_promociones_${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}.xlsx`)
+              .then(() => alAviso({ texto: 'Excel descargado. Guárdalo en un lugar seguro: tiene datos personales.' }))
+              .catch((e) => alAviso({ texto: e.message, tipo: 'error' }))
+          }
+        >
+          <Ico n="descarga" /> Descargar Excel
+        </button>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="tarjeta p-4">
