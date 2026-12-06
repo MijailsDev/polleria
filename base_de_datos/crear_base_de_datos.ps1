@@ -75,6 +75,7 @@ try {
   Ejecutar 'polleria_app' 'polleria' '18_combo_familiar_inca_kola_225.sql'
   Ejecutar 'polleria_app' 'polleria' '19_descripciones_carta.sql'
   Ejecutar 'polleria_app' 'polleria' '20_combo_familiar_89.sql'
+  Ejecutar 'polleria_app' 'polleria' '21_combo_familiar_opciones.sql'
   Ejecutar 'polleria_app' 'polleria' '04_verificar.sql'
 
   # Cadena de conexión para el backend (el archivo .env no se sube a GitHub)

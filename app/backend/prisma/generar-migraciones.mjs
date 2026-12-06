@@ -38,4 +38,5 @@ escribir('9a_precios_y_delivery', 'Precios de los pollos y delivery gratis con m
 escribir('9b_combo_familiar_inca_kola', 'Combo familiar con Inca Kola de 2.25 L: 18.', ['18_combo_familiar_inca_kola_225.sql']);
 escribir('9c_descripciones_carta', 'Mostritos con ensalada y descripciones de la carta: 19.', ['19_descripciones_carta.sql']);
 escribir('9d_combo_familiar_89', 'Combo familiar a S/ 89 (pollo entero + Inca Kola 2.25 L): 20.', ['20_combo_familiar_89.sql']);
+escribir('9e_combo_familiar_opciones', 'Combo familiar con cremas, ensalada y papas a elección: 21.', ['21_combo_familiar_opciones.sql']);
 console.log('Migraciones generadas en', migraciones);
