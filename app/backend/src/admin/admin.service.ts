@@ -114,7 +114,8 @@ export class AdminService {
       orderBy: { orden: 'asc' },
       include: {
         producto: {
-          orderBy: [{ activo: 'desc' }, { precio: 'asc' }],
+          // Orden fijo: al activar o desactivar, la fila no cambia de lugar (si no, parece que cambió otra)
+          orderBy: [{ precio: 'asc' }, { nombre: 'asc' }],
           include: {
             grupo_modificador: { orderBy: { nombre: 'asc' }, include: { opcion_modificador: { orderBy: [{ recargo: 'asc' }, { nombre: 'asc' }] } } },
             precio_canal: true,
