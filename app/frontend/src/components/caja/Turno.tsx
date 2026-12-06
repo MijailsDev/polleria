@@ -16,6 +16,8 @@ export interface Reporte {
   ventasPorMedio: Record<string, number>;
   ventasPorCanal: Record<string, number>;
   totalVentas: number;
+  propinas?: Record<string, number>;
+  totalPropinas?: number;
   ingresos: number;
   egresos: number;
   efectivoDelivery: number;
@@ -176,6 +178,13 @@ export function ReporteZ({ r, alSalir, titulo = 'REPORTE Z · CIERRE DE TURNO' }
           {Object.entries(r.ventasPorMedio).map(([m, v]) => fila(MEDIO[m] ?? m, v))}
           {fila('TOTAL VENTAS', soles(r.totalVentas), true)}
         </div>
+        {(r.totalPropinas ?? 0) > 0 && (
+          <div className="mt-2 border-t border-dashed border-black pt-2">
+            <div className="font-bold">PROPINAS (para el personal, no son venta)</div>
+            {Object.entries(r.propinas ?? {}).map(([m, v]) => fila(MEDIO[m] ?? m, v))}
+            {fila('TOTAL PROPINAS', soles(r.totalPropinas ?? 0), true)}
+          </div>
+        )}
         {Object.keys(r.ventasPorCanal).length > 0 && (
           <div className="mt-2 border-t border-dashed border-black pt-2">
             <div className="font-bold">VENTAS POR CANAL</div>
@@ -187,6 +196,7 @@ export function ReporteZ({ r, alSalir, titulo = 'REPORTE Z · CIERRE DE TURNO' }
           {fila('Ingresos', r.ingresos)}
           {fila('Egresos', -r.egresos)}
           {r.efectivoDelivery > 0 && fila('Efectivo de repartidores', r.efectivoDelivery)}
+          {(r.propinas?.EFECTIVO ?? 0) > 0 && fila('Propinas en efectivo', r.propinas!.EFECTIVO)}
           {fila('Efectivo esperado', r.efectivoEsperado, true)}
           {fila('Efectivo declarado', r.efectivoDeclarado ?? 0, true)}
           {fila('DIFERENCIA', r.diferencia ?? 0, true)}

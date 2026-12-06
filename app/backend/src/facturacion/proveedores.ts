@@ -3,6 +3,7 @@
 // servicio se activa el proveedor real sin cambiar el resto del sistema.
 import { randomInt } from 'crypto';
 import { CODIGO_TIPO, DocumentoCpe, NOMBRE_TIPO, hashXml, rucValido, xmlUbl } from './cpe';
+import { SunatDirecto } from './sunat';
 
 export interface RespuestaCpe {
   aceptado: boolean;
@@ -137,9 +138,18 @@ export class Nubefact implements ProveedorCpe {
   }
 }
 
-export function crearProveedorCpe(): ProveedorCpe {
-  const { NUBEFACT_RUTA, NUBEFACT_TOKEN } = process.env;
-  return NUBEFACT_RUTA && NUBEFACT_TOKEN ? new Nubefact(NUBEFACT_RUTA, NUBEFACT_TOKEN) : new OseSimulado();
+/**
+ * Proveedor de facturación según el entorno:
+ * - CPE_MODO=simulado → OSE simulado (sin internet, para pruebas automáticas).
+ * - NUBEFACT_RUTA y NUBEFACT_TOKEN → Nubefact.
+ * - Por defecto → conexión directa con SUNAT: entorno de pruebas (beta) salvo que SUNAT_URL
+ *   apunte a producción con el usuario SOL y el certificado del emisor.
+ */
+export function crearProveedorCpe(emisor: () => { ruc: string; razonSocial: string }): ProveedorCpe {
+  const { NUBEFACT_RUTA, NUBEFACT_TOKEN, CPE_MODO } = process.env;
+  if (CPE_MODO === 'simulado') return new OseSimulado();
+  if (NUBEFACT_RUTA && NUBEFACT_TOKEN) return new Nubefact(NUBEFACT_RUTA, NUBEFACT_TOKEN);
+  return new SunatDirecto(emisor);
 }
 
 // ---------------------------------------------------------------- Consulta de DNI y RUC
@@ -201,8 +211,54 @@ export class ApisPeru implements ProveedorDocumentos {
   }
 }
 
+/**
+ * apis.net.pe (consulta pública, gratuita y sin registro): RUC del padrón de SUNAT y nombres de RENIEC.
+ * Limita las consultas seguidas, así que se guardan 24 h en memoria y se reintenta una vez.
+ */
+export class ApisNetPe implements ProveedorDocumentos {
+  readonly nombre = 'SUNAT / RENIEC (apis.net.pe)';
+  private cache = new Map<string, { hasta: number; datos: DatosDocumento | null }>();
+
+  private async pedir(url: string, intento = 0): Promise<Response> {
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    if (r.status === 429 && intento === 0) {
+      await espera(1200, 1600);
+      return this.pedir(url, 1);
+    }
+    return r;
+  }
+
+  async consultar(numero: string): Promise<DatosDocumento | null> {
+    const guardado = this.cache.get(numero);
+    if (guardado && guardado.hasta > Date.now()) return guardado.datos;
+    const dni = numero.length === 8;
+    const r = await this.pedir(`https://api.apis.net.pe/v1/${dni ? 'dni' : 'ruc'}?numero=${numero}`);
+    let datos: DatosDocumento | null = null;
+    if (r.status === 404 || r.status === 422) datos = null;
+    else if (!r.ok) throw new Error(`apis.net.pe respondió HTTP ${r.status}`);
+    else {
+      const j = (await r.json()) as Record<string, string>;
+      if (dni) {
+        datos = j.nombres ? { tipo: 'DNI', numero, nombre: `${j.apellidoPaterno} ${j.apellidoMaterno}, ${j.nombres}`.trim() } : j.nombre ? { tipo: 'DNI', numero, nombre: j.nombre } : null;
+      } else if (j.nombre) {
+        const lugar = [j.distrito, j.provincia, j.departamento].filter((x) => x && x !== '-').join(', ');
+        datos = { tipo: 'RUC', numero, nombre: j.nombre, direccion: [j.direccion?.trim(), lugar].filter(Boolean).join(' - ') || undefined, estado: j.estado, condicion: j.condicion };
+      }
+    }
+    if (this.cache.size > 2000) this.cache.clear();
+    this.cache.set(numero, { hasta: Date.now() + 86_400_000, datos });
+    return datos;
+  }
+}
+
+/**
+ * Consulta de DNI y RUC: ApisPeru si hay token, el padrón simulado si se pide (PADRON=simulado o
+ * CPE_MODO=simulado) y, por defecto, la consulta pública y gratuita de apis.net.pe.
+ */
 export function crearProveedorDocumentos(): ProveedorDocumentos {
-  return process.env.APISPERU_TOKEN ? new ApisPeru(process.env.APISPERU_TOKEN) : new PadronSimulado();
+  if (process.env.APISPERU_TOKEN) return new ApisPeru(process.env.APISPERU_TOKEN);
+  if (process.env.PADRON === 'simulado' || process.env.CPE_MODO === 'simulado') return new PadronSimulado();
+  return new ApisNetPe();
 }
 
 export { CODIGO_TIPO };

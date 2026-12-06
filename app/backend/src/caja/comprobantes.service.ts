@@ -10,8 +10,9 @@ import { AuthService } from '../auth/auth.service';
 import { ImpresionService } from '../perifericos/impresion.service';
 import { WhatsappService } from '../perifericos/whatsapp.service';
 import { SincronizacionService } from '../perifericos/sincronizacion.service';
-import { CODIGO_TIPO, DocumentoCpe, LineaCpe, TipoCpe, rucValido, xmlUbl } from '../facturacion/cpe';
+import { CODIGO_TIPO, DocumentoCpe, LineaCpe, TipoCpe, montoEnLetras, rucValido, xmlUbl } from '../facturacion/cpe';
 import { crearProveedorCpe, crearProveedorDocumentos } from '../facturacion/proveedores';
+import { SunatDirecto } from '../facturacion/sunat';
 import { Ticket } from '../perifericos/escpos';
 
 type Tx = Prisma.TransactionClient;
@@ -35,14 +36,14 @@ const INCLUIR_VER = {
 
 /**
  * Comprobantes electrónicos (F-10). Se emiten con serie y correlativo dentro de la venta y luego
- * se envían al OSE (simulado o Nubefact). Sin internet quedan PENDIENTE en cola y se reenvían
+ * se envían a SUNAT (directo con firma digital, Nubefact o simulado). Sin internet quedan PENDIENTE en cola y se reenvían
  * al volver la conexión (REQ-FAC-08, REQ-CON-03). Las boletas se informan además en el
  * resumen diario (REQ-FAC-09).
  */
 @Injectable()
 export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
   readonly tasa = Number(process.env.TASA_IMPUESTO ?? 0.105);
-  readonly ose = crearProveedorCpe();
+  readonly ose = crearProveedorCpe(() => ({ ruc: this.config.texto('ruc_emisor'), razonSocial: this.config.texto('razon_social') }));
   readonly padron = crearProveedorDocumentos();
   private readonly log = new Logger('SUNAT');
   private reloj?: NodeJS.Timeout;
@@ -186,7 +187,7 @@ export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Envía uno o varios comprobantes al OSE esperando como máximo unos segundos (el resto sigue en cola). */
-  async enviarAhora(ids: string[], maxMs = 4000) {
+  async enviarAhora(ids: string[], maxMs = 6000) {
     await Promise.race([Promise.all(ids.map((id) => this.enviar(id).catch(() => undefined))), new Promise((r) => setTimeout(r, maxMs))]);
   }
 
@@ -385,7 +386,9 @@ export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
       impuesto: Number(c.impuesto),
       icbper: Number(c.icbper),
       total: Number(c.total),
+      enLetras: montoEnLetras(Number(c.total)),
       tasa: this.tasa,
+      ose: this.ose.nombre,
       estadoSunat: c.estado_sunat,
       codigoSunat: c.codigo_sunat,
       mensajeSunat: c.mensaje_sunat,
@@ -397,10 +400,11 @@ export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** XML UBL 2.1 del comprobante (lo que se envía al OSE, sin la firma). */
+  /** XML UBL 2.1 del comprobante: firmado tal como se envía a SUNAT (o sin firma si el OSE es otro). */
   async xml(id: string) {
     const { c, doc } = await this.documento(id);
-    return { nombre: `${doc.emisor.ruc}-${CODIGO_TIPO[doc.tipo]}-${c.serie}-${c.correlativo}.xml`, xml: xmlUbl(doc) };
+    const xml = this.ose instanceof SunatDirecto ? this.ose.firmar(doc).xml : xmlUbl(doc);
+    return { nombre: `${doc.emisor.ruc}-${CODIGO_TIPO[doc.tipo]}-${c.serie}-${c.correlativo}.xml`, xml };
   }
 
   /** Imprime el comprobante en la ticketera de caja. */
@@ -422,11 +426,14 @@ export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
     for (const i of v.items) t.par(`${i.cantidad} ${i.descripcion}`, i.importe.toFixed(2));
     t.separador()
       .par('Op. gravada', v.base.toFixed(2))
-      .par(`IGV ${(v.tasa * 100).toFixed(1)}%`, v.impuesto.toFixed(2));
+      .par(`IGV + IPM ${(v.tasa * 100).toFixed(1)}%`, v.impuesto.toFixed(2));
     if (v.icbper > 0) t.par('ICBPER', v.icbper.toFixed(2));
     t.texto(`TOTAL S/ ${v.total.toFixed(2)}`, { g: true, b: true, c: true })
+      .centro(`SON: ${montoEnLetras(v.total)}`)
       .separador()
+      .qr(v.qr)
       .centro(`Resumen: ${v.hash ?? 'pendiente de envío'}`)
+      .centro(v.estadoSunat === 'ACEPTADO' ? 'Aceptado por SUNAT' : v.estadoSunat === 'PENDIENTE' ? 'Pendiente de envío a SUNAT' : 'Observado por SUNAT')
       .centro(`Representación impresa de la ${nombreTipo.toLowerCase()}`)
       .centro('Consulte su comprobante escaneando el QR')
       .centro('Libro de Reclamaciones disponible');

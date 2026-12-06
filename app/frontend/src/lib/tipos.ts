@@ -52,6 +52,8 @@ export interface Delivery {
   repartidorId: string | null;
   repartidor: string | null;
   liquidado: boolean;
+  medioCobro?: 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | null;
+  operacionCobro?: string | null;
   destinoFallido: string | null;
 }
 

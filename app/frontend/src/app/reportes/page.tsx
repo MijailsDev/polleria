@@ -163,7 +163,7 @@ export default function PaginaReportes() {
                   ))}
                 </>
               )}
-              <p className="mt-3 text-sm text-slate-600">Propinas recibidas por pago en línea: <b>{soles(r.resumen.propinas)}</b></p>
+              <p className="mt-3 text-sm text-slate-600">Propinas recibidas (caja y pago en línea): <b>{soles(r.resumen.propinas)}</b></p>
             </section>
             <section className="tarjeta p-4">
               <h3 className="font-bold">Lo que dicen los comensales</h3>

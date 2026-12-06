@@ -150,8 +150,16 @@ export class DespachoService {
    * Al salir el pedido se emite e imprime su boleta (va en la bolsa); al entregarlo, la boleta
    * también le llega al cliente por WhatsApp. `enlaceBase` es la dirección del sitio del comensal.
    */
-  async estado(pedidoId: string, estado: string, repartidorId: string | undefined, usuario: { sub: string; rol: string }, enlaceBase?: string) {
+  async estado(
+    pedidoId: string,
+    estado: string,
+    repartidorId: string | undefined,
+    usuario: { sub: string; rol: string },
+    enlaceBase?: string,
+    cobro?: { medio: string; operacion?: string },
+  ) {
     if (!['PENDIENTE', 'EN_RUTA', 'ENTREGADO', 'FALLIDO'].includes(estado)) throw new BadRequestException('Estado no válido.');
+    const medio = estado === 'ENTREGADO' ? await this.validarCobro(cobro) : null;
     const d = await this.prisma.pedido_delivery.findUnique({ where: { pedido_id: pedidoId }, include: { pedido: { include: { cuenta: true } }, cliente: true } });
     if (!d) throw new NotFoundException('Pedido de delivery no encontrado');
     if (usuario.rol === 'REPARTIDOR' && d.repartidor_id !== usuario.sub) throw new ForbiddenException('Este pedido no está asignado a ti.');
@@ -163,9 +171,14 @@ export class DespachoService {
     }
     await this.prisma.pedido_delivery.update({
       where: { pedido_id: pedidoId },
-      data: { estado_despacho: estado, repartidor_id: repartidor, entregado_en: estado === 'ENTREGADO' ? new Date() : undefined },
+      data: {
+        estado_despacho: estado,
+        repartidor_id: repartidor,
+        entregado_en: estado === 'ENTREGADO' ? new Date() : undefined,
+        ...(estado === 'ENTREGADO' && Number(d.pedido.cuenta.saldo) > 0 ? { medio_cobro: medio?.medio ?? 'EFECTIVO', operacion_cobro: medio?.operacion ?? null } : {}),
+      },
     });
-    await this.bitacora.registrar('DESPACHO_' + estado, 'pedido', pedidoId, usuario.sub, { repartidor });
+    await this.bitacora.registrar('DESPACHO_' + estado, 'pedido', pedidoId, usuario.sub, { repartidor, ...(medio ? { cobro: medio.medio, operacion: medio.operacion } : {}) });
     // Aviso al cliente por WhatsApp (REQ-DEL-04)
     const codigo = `#D-${String(d.pedido.numero).padStart(2, '0')}`;
     const local = this.config.texto('razon_social');
@@ -196,6 +209,24 @@ export class DespachoService {
     this.eventos.emitir('despacho:cambio');
     if (estado === 'FALLIDO') this.eventos.emitir('alerta', { tipo: 'DELIVERY', mensaje: `Entrega fallida: delivery #D-${String(d.pedido.numero).padStart(2, '0')}`, hora: new Date() });
     return { ok: true, comprobantes: boleta };
+  }
+
+  /**
+   * Cómo pagó el cliente al repartidor. Yape, Plin y el POS móvil necesitan el número de
+   * operación, que no puede repetirse con otro cobro ya registrado.
+   */
+  private async validarCobro(cobro?: { medio: string; operacion?: string }) {
+    if (!cobro) return null;
+    const medio = String(cobro.medio).toUpperCase();
+    if (!['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA'].includes(medio)) throw new BadRequestException('Medio de cobro no válido.');
+    if (medio === 'EFECTIVO') return { medio, operacion: null };
+    const operacion = String(cobro.operacion ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9-]{4,30}$/.test(operacion)) throw new BadRequestException(`Escribe el número de operación del ${medio === 'TARJETA' ? 'voucher del POS' : medio === 'YAPE' ? 'Yape' : 'Plin'} (mínimo 4 caracteres).`);
+    const repetido =
+      (await this.prisma.pago.count({ where: { numero_operacion: operacion } })) +
+      (await this.prisma.pedido_delivery.count({ where: { operacion_cobro: operacion, liquidado: false } }));
+    if (repetido) throw new BadRequestException(`El número de operación ${operacion} ya fue registrado en otro cobro.`);
+    return { medio, operacion };
   }
 
   /**

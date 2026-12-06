@@ -8,6 +8,9 @@ import { hora, pitido, soles, useEventos } from '@/lib/util';
 import { Aviso, Encabezado } from '@/components/Encabezado';
 import { urlComensal } from '@/lib/modo';
 
+type Medio = 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA';
+const MEDIOS: Record<Medio, string> = { EFECTIVO: 'Efectivo', YAPE: 'Yape', PLIN: 'Plin', TARJETA: 'POS' };
+
 interface Pedido extends Comanda {
   total: number;
   saldo: number;
@@ -19,6 +22,8 @@ export default function PaginaReparto() {
   const sesion = useSesion(['REPARTIDOR']);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [aviso, setAviso] = useState<{ texto: string; tipo?: 'error' | 'ok' } | null>(null);
+  // Cómo pagó cada cliente en la puerta: efectivo, Yape, Plin o POS móvil (con su n.° de operación)
+  const [cobro, setCobro] = useState<Record<string, { medio: Medio; operacion: string }>>({});
 
   const cargar = useCallback(
     () =>
@@ -40,9 +45,18 @@ export default function PaginaReparto() {
   useEventos({ 'despacho:cambio': cargar });
 
   async function estado(p: Pedido, e: 'ENTREGADO' | 'FALLIDO') {
+    const c = cobro[p.id] ?? { medio: 'EFECTIVO', operacion: '' };
+    if (e === 'ENTREGADO' && p.saldo > 0 && c.medio !== 'EFECTIVO' && c.operacion.trim().length < 4) {
+      setAviso({ texto: `Escribe el número de operación del ${MEDIOS[c.medio]}.`, tipo: 'error' });
+      return;
+    }
     try {
       // Al entregar, el sistema le envía al cliente su boleta por WhatsApp con este enlace
-      await api('POST', `/despacho/${p.id}/estado`, { estado: e, enlaceBase: urlComensal() });
+      await api('POST', `/despacho/${p.id}/estado`, {
+        estado: e,
+        enlaceBase: urlComensal(),
+        ...(e === 'ENTREGADO' && p.saldo > 0 ? { medioCobro: c.medio, operacion: c.operacion.trim() || undefined } : {}),
+      });
       const conBoleta = e === 'ENTREGADO' && (p.comprobantes?.length ?? 0) > 0;
       setAviso({
         texto: e === 'ENTREGADO' ? (conBoleta ? 'Entrega registrada ✓ · boleta enviada al WhatsApp del cliente' : 'Entrega registrada ✓') : 'Entrega fallida registrada',
@@ -57,14 +71,19 @@ export default function PaginaReparto() {
   if (!sesion) return null;
   const enRuta = pedidos.filter((p) => p.delivery?.estado === 'EN_RUTA');
   const hechos = pedidos.filter((p) => p.delivery?.estado !== 'EN_RUTA');
-  const rendir = hechos.filter((p) => p.delivery?.estado === 'ENTREGADO').reduce((s, p) => s + p.saldo, 0);
+  const entregados = hechos.filter((p) => p.delivery?.estado === 'ENTREGADO');
+  const rendir = entregados.filter((p) => (p.delivery?.medioCobro ?? 'EFECTIVO') === 'EFECTIVO').reduce((s, p) => s + p.saldo, 0);
+  const digital = entregados.filter((p) => (p.delivery?.medioCobro ?? 'EFECTIVO') !== 'EFECTIVO').reduce((s, p) => s + p.saldo, 0);
 
   return (
     <div className="min-h-screen">
       <Encabezado titulo="Reparto" sesion={sesion} />
       <main className="mx-auto max-w-lg space-y-3 p-4">
         <div className="tarjeta flex items-center justify-between gap-3 p-4">
-          <span className="font-semibold leading-tight">Efectivo por rendir en caja</span>
+          <span className="font-semibold leading-tight">
+            Efectivo por rendir en caja
+            {digital > 0 && <span className="block text-xs font-normal text-slate-500">Yape, Plin o POS cobrados: {soles(digital)} (no se rinden en efectivo)</span>}
+          </span>
           <b className="text-2xl">{soles(rendir)}</b>
         </div>
         <h2 className="text-lg font-bold">En ruta ({enRuta.length})</h2>
@@ -72,6 +91,8 @@ export default function PaginaReparto() {
         {enRuta.map((p) => {
           const d = p.delivery!;
           const vuelto = d.pagaCon && p.saldo > 0 ? d.pagaCon - p.saldo : 0;
+          const c = cobro[p.id] ?? { medio: 'EFECTIVO' as Medio, operacion: '' };
+          const fijar = (x: Partial<{ medio: Medio; operacion: string }>) => setCobro({ ...cobro, [p.id]: { ...c, ...x } });
           return (
             <article key={p.id} className="tarjeta p-4 animar-entrada">
               <div className="flex justify-between">
@@ -96,17 +117,41 @@ export default function PaginaReparto() {
                     <div className="text-xs font-semibold uppercase tracking-wider text-white/60">Cobrar</div>
                     <div className="text-3xl font-black">{soles(p.saldo)}</div>
                   </div>
-                  <div className="grid grid-cols-2 divide-x divide-white/15 border-t border-white/15 text-center">
-                    <div className="p-2.5">
-                      <div className="text-xs text-white/60">Paga con</div>
-                      <div className="inline-flex items-center gap-1.5 text-lg font-bold text-amber-200">
-                        <Ico n="billete" /> {d.pagaCon ? soles(d.pagaCon) : 'Exacto'}
+                  {c.medio === 'EFECTIVO' && (
+                    <div className="grid grid-cols-2 divide-x divide-white/15 border-t border-white/15 text-center">
+                      <div className="p-2.5">
+                        <div className="text-xs text-white/60">Paga con</div>
+                        <div className="inline-flex items-center gap-1.5 text-lg font-bold text-amber-200">
+                          <Ico n="billete" /> {d.pagaCon ? soles(d.pagaCon) : 'Exacto'}
+                        </div>
+                      </div>
+                      <div className="p-2.5">
+                        <div className="text-xs text-white/60">Llevar de vuelto</div>
+                        <div className="text-lg font-bold">{vuelto > 0 ? soles(vuelto) : '—'}</div>
                       </div>
                     </div>
-                    <div className="p-2.5">
-                      <div className="text-xs text-white/60">Llevar de vuelto</div>
-                      <div className="text-lg font-bold">{vuelto > 0 ? soles(vuelto) : '—'}</div>
+                  )}
+                  <div className="border-t border-white/15 p-2.5">
+                    <div className="mb-1.5 text-xs text-white/60">¿Cómo pagó el cliente?</div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {(Object.keys(MEDIOS) as Medio[]).map((m) => (
+                        <button
+                          key={m}
+                          className={`min-h-10 rounded-lg text-sm font-bold ${c.medio === m ? 'bg-amber-300 text-slate-900' : 'bg-white/10 text-white'}`}
+                          onClick={() => fijar({ medio: m })}
+                        >
+                          {MEDIOS[m]}
+                        </button>
+                      ))}
                     </div>
+                    {c.medio !== 'EFECTIVO' && (
+                      <input
+                        className="mt-2 w-full rounded-lg bg-white px-3 py-2 text-slate-900"
+                        placeholder={`N.° de operación del ${MEDIOS[c.medio]}`}
+                        value={c.operacion}
+                        onChange={(e) => fijar({ operacion: e.target.value })}
+                      />
+                    )}
                   </div>
                 </div>
               ) : (
@@ -142,7 +187,9 @@ export default function PaginaReparto() {
                 <span>
                   {p.origen} · {p.delivery?.cliente}
                 </span>
-                <b className={p.delivery?.estado === 'FALLIDO' ? 'text-red-700' : ''}>{p.delivery?.estado === 'FALLIDO' ? 'fallido' : soles(p.saldo)}</b>
+                <b className={p.delivery?.estado === 'FALLIDO' ? 'text-red-700' : ''}>
+                  {p.delivery?.estado === 'FALLIDO' ? 'fallido' : `${soles(p.saldo)}${p.saldo > 0 && p.delivery?.medioCobro && p.delivery.medioCobro !== 'EFECTIVO' ? ` · ${MEDIOS[p.delivery.medioCobro]}` : ''}`}
+                </b>
               </div>
             ))}
           </>

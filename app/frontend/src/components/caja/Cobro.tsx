@@ -8,7 +8,7 @@ import { DetalleCuenta, PrecuentaImpresa } from '@/components/DetalleCuenta';
 import { PedirPin } from '@/components/PedirPin';
 
 type Medio = 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA';
-interface LineaPago { medio: Medio; monto: string; recibido: string; numeroOperacion: string }
+interface LineaPago { medio: Medio; monto: string; recibido: string; numeroOperacion: string; propina: string }
 type Avisar = (a: { texto: string; tipo?: 'error' | 'ok' }) => void;
 
 const cent = (v: string | number) => Math.round(Number(v || 0) * 100);
@@ -46,19 +46,24 @@ export function Cobro({
   const objetivo = cent(aCobrar);
   const pagado = pagos.reduce((s, p) => s + cent(p.monto), 0);
   const falta = objetivo - pagado;
-  const vuelto = pagos.filter((p) => p.medio === 'EFECTIVO').reduce((s, p) => s + Math.max(0, cent(p.recibido || p.monto) - cent(p.monto)), 0);
+  const vuelto = pagos.filter((p) => p.medio === 'EFECTIVO').reduce((s, p) => s + Math.max(0, cent(p.recibido || String((cent(p.monto) + cent(p.propina)) / 100)) - cent(p.monto) - cent(p.propina)), 0);
+  const propinas = pagos.reduce((s, p) => s + cent(p.propina), 0);
   const emitidos = cuenta.comprobantes.filter((c) => c.tipo !== 'NOTA_CREDITO');
 
   function agregarPago(medio: Medio) {
     if (falta <= 0) return;
-    setPagos((l) => [...l, { medio, monto: (falta / 100).toFixed(2), recibido: '', numeroOperacion: '' }]);
+    setPagos((l) => [...l, { medio, monto: (falta / 100).toFixed(2), recibido: '', numeroOperacion: '', propina: '' }]);
   }
   const cambiar = (i: number, campo: keyof LineaPago, v: string) => setPagos((l) => l.map((p, k) => (k === i ? { ...p, [campo]: v } : p)));
 
   async function buscarDocumento() {
     try {
-      const d = await api<{ nombre: string }>('GET', `/documentos/${documento.trim()}`);
+      const d = await api<{ nombre: string; tipo: 'DNI' | 'RUC'; estado?: string; condicion?: string }>('GET', `/documentos/${documento.trim()}`);
       setNombre(d.nombre);
+      // SUNAT: un RUC de baja o no habido no debería recibir factura
+      if (d.tipo === 'RUC' && ((d.estado && d.estado !== 'ACTIVO') || (d.condicion && d.condicion !== 'HABIDO'))) {
+        alAviso({ texto: `Atención: el RUC figura en SUNAT como ${d.estado ?? '?'} / ${d.condicion ?? '?'}. Confirma con el cliente antes de emitir la factura.`, tipo: 'error' });
+      }
     } catch (e: any) {
       alAviso({ texto: e.message, tipo: 'error' });
     }
@@ -82,6 +87,7 @@ export function Cobro({
           monto: Number(p.monto),
           recibido: p.medio === 'EFECTIVO' && p.recibido ? Number(p.recibido) : undefined,
           numeroOperacion: p.medio !== 'EFECTIVO' ? p.numeroOperacion : undefined,
+          propina: cent(p.propina) > 0 ? Number(p.propina) : undefined,
         })),
         comprobante: { tipo, documento: documento.trim() || undefined, nombre: nombre.trim() || undefined, clienteFrecuente: frecuente.trim() || undefined },
       });
@@ -237,19 +243,33 @@ export function Cobro({
                       Quitar
                     </button>
                   </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    <span title="Propina voluntaria para el personal: no es venta, no va en la boleta ni paga IGV">Propina:</span>
+                    {[
+                      ['No', ''],
+                      ['S/ 2', '2.00'],
+                      ['S/ 5', '5.00'],
+                      ['10%', (Math.round(cent(p.monto) / 10) / 100).toFixed(2)],
+                    ].map(([t, v]) => (
+                      <button key={t} className={p.propina === v ? 'chip-on' : 'chip-off'} onClick={() => cambiar(i, 'propina', v)}>
+                        {t}
+                      </button>
+                    ))}
+                    <input className="campo w-20" inputMode="decimal" placeholder="otra" value={p.propina} onChange={(e) => cambiar(i, 'propina', e.target.value)} />
+                  </div>
                   {p.medio === 'EFECTIVO' ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                       <span>Recibido:</span>
-                      <button className={p.recibido === p.monto ? 'chip-on' : 'chip-off'} onClick={() => cambiar(i, 'recibido', p.monto)}>
+                      <button className={cent(p.recibido) === cent(p.monto) + cent(p.propina) ? 'chip-on' : 'chip-off'} onClick={() => cambiar(i, 'recibido', ((cent(p.monto) + cent(p.propina)) / 100).toFixed(2))}>
                         Exacto
                       </button>
-                      {BILLETES.filter((b) => b * 100 >= cent(p.monto)).map((b) => (
+                      {BILLETES.filter((b) => b * 100 >= cent(p.monto) + cent(p.propina)).map((b) => (
                         <button key={b} className={p.recibido === String(b) ? 'chip-on' : 'chip-off'} onClick={() => cambiar(i, 'recibido', String(b))}>
                           S/ {b}
                         </button>
                       ))}
                       <input className="campo w-24" inputMode="decimal" placeholder="otro" value={p.recibido} onChange={(e) => cambiar(i, 'recibido', e.target.value)} />
-                      {cent(p.recibido) > cent(p.monto) && <b className="text-green-700">Vuelto {soles((cent(p.recibido) - cent(p.monto)) / 100)}</b>}
+                      {cent(p.recibido) > cent(p.monto) + cent(p.propina) && <b className="text-green-700">Vuelto {soles((cent(p.recibido) - cent(p.monto) - cent(p.propina)) / 100)}</b>}
                     </div>
                   ) : (
                     <input
@@ -295,8 +315,10 @@ export function Cobro({
 
           <button className="btn-verde w-full text-lg" disabled={falta !== 0 || objetivo <= 0 || enviando} onClick={cobrar}>
             {enviando ? 'Cobrando…' : `Cobrar ${soles(objetivo / 100)} y emitir ${tipo === 'FACTURA' ? 'factura' : 'boleta'}`}
+            {propinas > 0 && ` + propina ${soles(propinas / 100)}`}
             {vuelto > 0 && ` · vuelto ${soles(vuelto / 100)}`}
           </button>
+          {propinas > 0 && <p className="-mt-2 text-center text-xs text-slate-500">La propina va al personal: no se incluye en la boleta ni paga IGV.</p>}
         </section>
       )}
 

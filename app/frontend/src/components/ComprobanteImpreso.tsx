@@ -20,7 +20,9 @@ export interface Comprobante {
   impuesto: number;
   icbper: number;
   total: number;
+  enLetras?: string;
   tasa: number;
+  ose?: string;
   estadoSunat: string;
   codigoSunat: string | null;
   mensajeSunat: string | null;
@@ -82,6 +84,7 @@ export function TicketComprobante({ c, qr }: { c: Comprobante; qr: string }) {
           <span>TOTAL</span>
           <span>{soles(c.total)}</span>
         </div>
+        {c.enLetras && <div className="mt-1 text-[11px]">SON: {c.enLetras}</div>}
       </div>
       {qr && <img src={qr} alt="Código QR tributario" className="mx-auto mt-3 h-32 w-32" />}
       <div className="mt-2 break-all text-center text-[11px]">
@@ -93,6 +96,12 @@ export function TicketComprobante({ c, qr }: { c: Comprobante; qr: string }) {
           : c.estadoSunat === 'RECHAZADO'
             ? `RECHAZADO por SUNAT: ${c.mensajeSunat ?? ''}`
             : c.mensajeSunat ?? `Estado SUNAT: ${c.estadoSunat}`}
+        {c.estadoSunat === 'ACEPTADO' && c.ose && (
+          <>
+            <br />
+            <span className="font-bold">✓ Validado por {c.ose}</span>
+          </>
+        )}
         <br />
         Consulte su comprobante en el QR · Libro de Reclamaciones disponible
         <a className="no-imprimir mt-1 block font-bold text-blue-700 underline" href={`${urlServidor()}/api/publico/comprobantes/${c.id}/xml`}>

@@ -32,6 +32,28 @@ export class PagosController {
     return this.pagos.procesar(id, body);
   }
 
+  /** Formulario de tarjeta de Izipay (formToken y llave pública). */
+  @Post('pasarela/:id/tarjeta')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  tarjeta(@Param('id') id: string, @Req() req: { headers: Record<string, string | undefined> }) {
+    const host = req.headers['x-forwarded-host'] ?? req.headers.host;
+    const proto = req.headers['x-forwarded-proto']?.split(',')[0] ?? 'http';
+    return this.pagos.formularioTarjeta(id, host ? `${proto}://${host}` : null);
+  }
+
+  /** Resultado del formulario de Izipay en el navegador (kr-answer y kr-hash). */
+  @Post('pasarela/:id/tarjeta/confirmar')
+  confirmarTarjeta(@Param('id') id: string, @Body() body: { respuesta: string; firma: string }) {
+    return this.pagos.respuestaTarjeta(String(body.respuesta ?? ''), String(body.firma ?? ''), 'navegador', id);
+  }
+
+  /** Notificación servidor a servidor de Izipay (IPN), firmada con la contraseña de la tienda. */
+  @Post('webhooks/izipay')
+  async ipnIzipay(@Body() body: Record<string, string>) {
+    await this.pagos.respuestaTarjeta(String(body['kr-answer'] ?? ''), String(body['kr-hash'] ?? ''), 'ipn');
+    return 'OK';
+  }
+
   @Post('pasarela/:id/cancelar')
   cancelar(@Param('id') id: string) {
     return this.pagos.cancelar(id);

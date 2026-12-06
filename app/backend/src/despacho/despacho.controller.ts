@@ -34,8 +34,8 @@ export class DespachoController {
 
   @Post('despacho/:id/estado')
   @Roles('CAJERO', 'REPARTIDOR')
-  estado(@Param('id') id: string, @Body() body: { estado: string; repartidorId?: string; enlaceBase?: string }, @Req() req) {
-    return this.despacho.estado(id, body.estado, body.repartidorId, req.usuario, body.enlaceBase);
+  estado(@Param('id') id: string, @Body() body: { estado: string; repartidorId?: string; enlaceBase?: string; medioCobro?: string; operacion?: string }, @Req() req) {
+    return this.despacho.estado(id, body.estado, body.repartidorId, req.usuario, body.enlaceBase, body.medioCobro ? { medio: body.medioCobro, operacion: body.operacion } : undefined);
   }
 
   @Post('despacho/:id/fallido')

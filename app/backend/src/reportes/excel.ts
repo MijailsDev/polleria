@@ -65,7 +65,7 @@ export async function reporteExcel(r: Reporte, razonSocial: string) {
     ['Cuentas cobradas', r.resumen.cuentas, false],
     ['Ticket promedio', r.resumen.ticketPromedio, true],
     ['Pedidos', r.resumen.pedidos, false],
-    ['Propinas (pago en línea)', r.resumen.propinas, true],
+    ['Propinas (caja y pago en línea)', r.resumen.propinas, true],
     ['Calificación promedio (1 a 5)', r.calificaciones.promedio ?? 0, false],
   ];
   for (const [k, v, soles] of filasResumen) {

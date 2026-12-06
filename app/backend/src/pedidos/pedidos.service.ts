@@ -330,6 +330,8 @@ export class PedidosService implements OnModuleInit, OnModuleDestroy {
             repartidorId: p.pedido_delivery.repartidor_id,
             repartidor: p.pedido_delivery.usuario?.nombre ?? null,
             liquidado: p.pedido_delivery.liquidado,
+            medioCobro: p.pedido_delivery.medio_cobro,
+            operacionCobro: p.pedido_delivery.operacion_cobro,
             destinoFallido: p.pedido_delivery.destino_fallido,
           }
         : null,

@@ -20,6 +20,8 @@ export interface PagoEntrada {
   monto: number;
   recibido?: number;
   numeroOperacion?: string;
+  /** Propina voluntaria para el personal: no es venta, no va en el comprobante ni paga IGV. */
+  propina?: number;
 }
 export interface ComprobanteEntrada {
   tipo: 'BOLETA' | 'FACTURA';
@@ -111,8 +113,10 @@ export class CajaService {
     const porMedio: Record<string, number> = { EFECTIVO: 0, YAPE: 0, PLIN: 0, TARJETA: 0, PLATAFORMA_EXTERNA: 0 };
     const porCanal: Record<string, number> = {};
     let delivery = 0;
+    const propinas: Record<string, number> = {};
     for (const p of t.pago) {
       const cent = aCentimos(p.monto);
+      if (aCentimos(p.propina) > 0) propinas[p.medio] = (propinas[p.medio] ?? 0) + aCentimos(p.propina);
       porMedio[p.medio] = (porMedio[p.medio] ?? 0) + cent;
       const canal = p.cuenta.pedido[0]?.canal ?? p.cuenta.pedido_pedido_cuenta_original_idTocuenta[0]?.canal ?? 'SALON';
       porCanal[canal] = (porCanal[canal] ?? 0) + cent;
@@ -120,7 +124,8 @@ export class CajaService {
     }
     const ingresos = t.movimiento_caja.filter((m) => m.tipo === 'INGRESO').reduce((s, m) => s + aCentimos(m.monto), 0);
     const egresos = t.movimiento_caja.filter((m) => m.tipo === 'EGRESO').reduce((s, m) => s + aCentimos(m.monto), 0);
-    const esperadoEfectivo = aCentimos(t.fondo_inicial) + porMedio.EFECTIVO + ingresos - egresos;
+    // Las propinas en efectivo quedan en la gaveta hasta repartirlas al personal
+    const esperadoEfectivo = aCentimos(t.fondo_inicial) + porMedio.EFECTIVO + (propinas.EFECTIVO ?? 0) + ingresos - egresos;
     const cuentasIds = [...new Set(t.pago.map((p) => p.cuenta_id))];
     const comprobantes = await this.prisma.comprobante.findMany({
       where: { OR: [{ cuenta_id: { in: cuentasIds }, tipo: { not: 'NOTA_CREDITO' } }, { tipo: 'NOTA_CREDITO', emitido_en: { gte: desde, lte: hasta } }] },
@@ -140,6 +145,7 @@ export class CajaService {
       t,
       porMedio,
       porCanal,
+      propinas,
       delivery,
       ingresos,
       egresos,
@@ -209,6 +215,8 @@ export class CajaService {
       ventasPorMedio: Object.fromEntries(Object.entries(r.porMedio).filter(([k, v]) => v || k !== 'PLATAFORMA_EXTERNA').map(([k, v]) => [k, aSoles(v)])),
       ventasPorCanal: Object.fromEntries(Object.entries(r.porCanal).map(([k, v]) => [CANALES[k] ?? k, aSoles(v)])),
       totalVentas: aSoles(ventas),
+      propinas: Object.fromEntries(Object.entries(r.propinas).map(([k, v]) => [k, aSoles(v)])),
+      totalPropinas: aSoles(Object.values(r.propinas).reduce((s, v) => s + v, 0)),
       ingresos: aSoles(r.ingresos),
       egresos: aSoles(r.egresos),
       efectivoDelivery: aSoles(r.delivery),
@@ -340,7 +348,7 @@ export class CajaService {
 
   /**
    * Cobra la cuenta completa o una parte (división por montos). Cada cobro genera su propio
-   * comprobante (REQ-CAJ-04/05, REQ-FAC-01/03/04). La emisión ante SUNAT está simulada.
+   * comprobante (REQ-CAJ-04/05, REQ-FAC-01/03/04), que se envía a SUNAT firmado.
    */
   async cobrar(cuentaId: string, pagos: PagoEntrada[], comp: ComprobanteEntrada, usuarioId: string) {
     if (!Array.isArray(pagos) || pagos.length === 0) throw new BadRequestException('Registra al menos un pago.');
@@ -349,15 +357,17 @@ export class CajaService {
       const monto = aCentimos(p.monto);
       if (monto <= 0) throw new BadRequestException('Cada pago debe ser mayor a cero.');
       if (!['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA'].includes(p.medio)) throw new BadRequestException('Medio de pago no válido.');
+      const propina = aCentimos(p.propina ?? 0);
+      if (!(propina >= 0) || propina > monto) throw new BadRequestException('La propina no puede ser negativa ni mayor que el pago.');
       let recibido: number | null = null;
       if (p.medio === 'EFECTIVO') {
         if (!turno) throw new BadRequestException('Abre tu turno de caja antes de cobrar en efectivo.');
-        recibido = p.recibido === undefined || p.recibido === null ? monto : aCentimos(p.recibido);
-        if (recibido < monto) throw new BadRequestException(`Falta S/ ${aSoles(monto - recibido).toFixed(2)} para completar el pago en efectivo.`);
+        recibido = p.recibido === undefined || p.recibido === null ? monto + propina : aCentimos(p.recibido);
+        if (recibido < monto + propina) throw new BadRequestException(`Falta S/ ${aSoles(monto + propina - recibido).toFixed(2)} para completar el pago en efectivo${propina ? ' con la propina' : ''}.`);
       }
       const op = p.numeroOperacion?.trim() || null;
       if (p.medio !== 'EFECTIVO' && !op) throw new BadRequestException(`Ingresa el número de operación del pago con ${p.medio.toLowerCase()}.`);
-      return { medio: p.medio, monto, recibido, op };
+      return { medio: p.medio, monto, recibido, op, propina };
     });
     const total = lineas.reduce((s, l) => s + l.monto, 0);
     const tipo = comp?.tipo === 'FACTURA' ? 'FACTURA' : 'BOLETA';
@@ -383,6 +393,7 @@ export class CajaService {
               monto: aSoles(l.monto),
               recibido: l.recibido === null ? null : aSoles(l.recibido),
               numero_operacion: l.op,
+              propina: aSoles(l.propina),
             },
           });
         }
@@ -398,11 +409,12 @@ export class CajaService {
         const clienteFrecuente = await this.clientes.registrarCompraPorContacto(tx, contacto, cuenta.id, total);
         const mesaId = cuenta.sesion_mesa?.mesa_id ?? null;
         if (c.estado === 'PAGADA' && mesaId) await this.salon.estadoMesa(tx, mesaId, 'POR_LIMPIAR');
-        await this.bitacora.registrar('COBRO', 'cuenta', cuenta.id, usuarioId, { total: aSoles(total), comprobante: numeroComprobante(comprobante.serie, comprobante.correlativo) }, tx);
+        const propinas = lineas.reduce((s, l) => s + l.propina, 0);
+        await this.bitacora.registrar('COBRO', 'cuenta', cuenta.id, usuarioId, { total: aSoles(total), ...(propinas ? { propina: aSoles(propinas) } : {}), comprobante: numeroComprobante(comprobante.serie, comprobante.correlativo) }, tx);
         return { comprobanteId: comprobante.id, nuevoSaldo: c.saldo, mesaId, clienteFrecuente };
       });
       const efectivo = lineas.filter((l) => l.medio === 'EFECTIVO');
-      const vuelto = efectivo.reduce((s, l) => s + ((l.recibido ?? l.monto) - l.monto), 0);
+      const vuelto = efectivo.reduce((s, l) => s + ((l.recibido ?? l.monto) - l.monto - l.propina), 0);
       await this.comprobantes.enviarAhora([r.comprobanteId]);
       await this.clientes.despuesDeCompra(r.clienteFrecuente).catch(() => undefined);
       await this.comprobantes.imprimir(r.comprobanteId);
@@ -474,13 +486,28 @@ export class CajaService {
       include: { usuario: { select: { id: true, nombre: true } }, pedido: { include: { cuenta: true } }, cliente: true },
       orderBy: { pedido: { creado_en: 'asc' } },
     });
-    const grupos = new Map<string, { repartidorId: string; repartidor: string; pedidos: unknown[]; cobrar: number; vueltos: number }>();
+    const grupos = new Map<string, { repartidorId: string; repartidor: string; pedidos: unknown[]; cobrar: number; efectivo: number; digital: number; vueltos: number }>();
     for (const d of ps) {
-      const g = grupos.get(d.repartidor_id!) ?? { repartidorId: d.repartidor_id!, repartidor: d.usuario?.nombre ?? '', pedidos: [], cobrar: 0, vueltos: 0 };
+      const g = grupos.get(d.repartidor_id!) ?? { repartidorId: d.repartidor_id!, repartidor: d.usuario?.nombre ?? '', pedidos: [], cobrar: 0, efectivo: 0, digital: 0, vueltos: 0 };
       const saldo = Number(d.pedido.cuenta.saldo);
-      const vuelto = d.paga_con !== null && saldo > 0 ? Math.max(0, Number(d.paga_con) - saldo) : 0;
-      g.pedidos.push({ pedidoId: d.pedido_id, numero: d.pedido.numero, cliente: d.cliente.nombre, estado: d.estado_despacho, saldo, pagaCon: d.paga_con === null ? null : Number(d.paga_con), vuelto });
-      if (d.estado_despacho === 'ENTREGADO') g.cobrar += saldo;
+      const medio = d.medio_cobro ?? 'EFECTIVO';
+      const vuelto = medio === 'EFECTIVO' && d.paga_con !== null && saldo > 0 ? Math.max(0, Number(d.paga_con) - saldo) : 0;
+      g.pedidos.push({
+        pedidoId: d.pedido_id,
+        numero: d.pedido.numero,
+        cliente: d.cliente.nombre,
+        estado: d.estado_despacho,
+        saldo,
+        medio,
+        operacion: d.operacion_cobro,
+        pagaCon: d.paga_con === null ? null : Number(d.paga_con),
+        vuelto,
+      });
+      if (d.estado_despacho === 'ENTREGADO') {
+        g.cobrar += saldo;
+        if (medio === 'EFECTIVO') g.efectivo += saldo;
+        else g.digital += saldo;
+      }
       g.vueltos += vuelto;
       grupos.set(d.repartidor_id!, g);
     }
@@ -488,9 +515,10 @@ export class CajaService {
   }
 
   /**
-   * Cobra en efectivo los deliveries entregados del repartidor y los marca liquidados. La boleta ya
-   * se emitió al despachar (viajó en la bolsa); solo se emite aquí si faltara.
-   * El repartidor declara lo que rinde; la diferencia queda en la bitácora.
+   * Registra los cobros de los deliveries entregados del repartidor (efectivo, Yape, Plin o POS
+   * móvil, según lo que marcó al entregar) y los marca liquidados. La boleta ya se emitió al
+   * despachar (viajó en la bolsa); solo se emite aquí si faltara.
+   * El repartidor declara el EFECTIVO que rinde; la diferencia queda en la bitácora.
    */
   async liquidar(repartidorId: string, rendido: number, usuarioId: string) {
     const turno = await this.turnoAbierto(usuarioId);
@@ -500,14 +528,29 @@ export class CajaService {
       include: { pedido: { include: { cuenta: true } }, cliente: true, usuario: { select: { nombre: true } } },
     });
     if (!ps.length) throw new BadRequestException('Este repartidor no tiene entregas por liquidar.');
-    const esperado = ps.reduce((s, d) => s + aCentimos(d.pedido.cuenta.saldo), 0);
+    // Solo el efectivo llega a la caja en mano; Yape, Plin y POS ya están en la cuenta del local
+    const esperado = ps.filter((d) => (d.medio_cobro ?? 'EFECTIVO') === 'EFECTIVO').reduce((s, d) => s + aCentimos(d.pedido.cuenta.saldo), 0);
+    const digital = ps.filter((d) => (d.medio_cobro ?? 'EFECTIVO') !== 'EFECTIVO').reduce((s, d) => s + aCentimos(d.pedido.cuenta.saldo), 0);
     const comprobantes: string[] = [];
     const frecuentes: (string | null)[] = [];
     await this.prisma.$transaction(async (tx) => {
       for (const d of ps) {
         const saldo = aCentimos(d.pedido.cuenta.saldo);
         if (saldo > 0) {
-          await tx.pago.create({ data: { cuenta_id: d.pedido.cuenta_id, turno_id: turno.id, medio: 'EFECTIVO', monto: aSoles(saldo), recibido: aSoles(saldo) } });
+          const medio = d.medio_cobro ?? 'EFECTIVO';
+          if (medio !== 'EFECTIVO' && d.operacion_cobro && (await tx.pago.count({ where: { numero_operacion: d.operacion_cobro } }))) {
+            throw new BadRequestException(`El número de operación ${d.operacion_cobro} del pedido #D-${d.pedido.numero} ya fue registrado en otro cobro.`);
+          }
+          await tx.pago.create({
+            data: {
+              cuenta_id: d.pedido.cuenta_id,
+              turno_id: turno.id,
+              medio,
+              monto: aSoles(saldo),
+              recibido: medio === 'EFECTIVO' ? aSoles(saldo) : null,
+              numero_operacion: medio === 'EFECTIVO' ? null : d.operacion_cobro,
+            },
+          });
           // La boleta normalmente ya salió con el pedido; solo se emite si falta (pedidos antiguos)
           const pendiente = await this.comprobantes.porComprobar(tx, d.pedido.cuenta_id);
           if (pendiente > 0) {
@@ -524,15 +567,16 @@ export class CajaService {
         repartidor: ps[0].usuario?.nombre,
         pedidos: ps.length,
         esperado: aSoles(esperado),
+        digital: aSoles(digital),
         rendido: Number(rendido),
         diferencia: aSoles(aCentimos(rendido) - esperado),
       }, tx);
     });
     await this.comprobantes.enviarAhora(comprobantes);
     for (const id of frecuentes) await this.clientes.despuesDeCompra(id).catch(() => undefined);
-    await this.impresion.abrirGaveta('Liquidación de repartidor');
+    if (esperado > 0 || rendido > 0) await this.impresion.abrirGaveta('Liquidación de repartidor');
     this.eventos.emitir('despacho:cambio');
-    return { pedidos: ps.length, esperado: aSoles(esperado), rendido: Number(rendido), diferencia: aSoles(aCentimos(rendido) - esperado), comprobantes };
+    return { pedidos: ps.length, esperado: aSoles(esperado), digital: aSoles(digital), rendido: Number(rendido), diferencia: aSoles(aCentimos(rendido) - esperado), comprobantes };
   }
 
   // ---------------------------------------------------------------- Bolsas (ICBPER) y envío del comprobante

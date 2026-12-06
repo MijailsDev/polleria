@@ -16,13 +16,47 @@ interface Intento {
   estado: string;
   expiraEn: string;
   mesa: string | null;
+  local?: string;
+  tarjeta?: string;
 }
 type Medio = 'YAPE' | 'PLIN' | 'TARJETA';
+interface Formulario { formToken: string; llavePublica: string; js: string; demo: boolean }
+
+/** Carga una sola vez la librería del formulario embebido de Izipay (Krypton). */
+function cargarKrypton(base: string, llave: string) {
+  const w = window as any;
+  if (w.__krypton) return w.__krypton as Promise<void>;
+  w.__krypton = new Promise<void>((ok, mal) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = `${base}/static/js/krypton-client/V4.0/ext/neon-reset.min.css`;
+    document.head.appendChild(css);
+    const js = document.createElement('script');
+    js.src = `${base}/static/js/krypton-client/V4.0/stable/kr-payment-form.min.js`;
+    js.setAttribute('kr-public-key', llave);
+    js.setAttribute('kr-spa-mode', 'true');
+    js.setAttribute('kr-language', 'es-PE');
+    js.onload = () => {
+      const tema = document.createElement('script');
+      tema.src = `${base}/static/js/krypton-client/V4.0/ext/neon.js`;
+      tema.onload = () => ok();
+      tema.onerror = () => ok();
+      document.head.appendChild(tema);
+    };
+    js.onerror = () => {
+      w.__krypton = undefined;
+      mal(new Error('No se pudo cargar el formulario de tarjeta.'));
+    };
+    document.head.appendChild(js);
+  });
+  return w.__krypton as Promise<void>;
+}
 
 /**
- * Pasarela de pagos SIMULADA (en producción: el formulario embebido de Culqi o Izipay).
- * No guarda la tarjeta ni el código de aprobación: solo envía los datos a la «pasarela»,
- * que notifica al sistema con un webhook firmado (REQ-PAG-02, REQ-PAG-06).
+ * Pasarela de pagos (F-09).
+ * - Tarjeta: formulario embebido de Izipay (pasarela real; en modo prueba no hay cobro real).
+ *   Los datos de la tarjeta van directo a Izipay: el sistema nunca los ve (REQ-PAG-06).
+ * - Yape y Plin: simulación con código de aprobación y webhook firmado (REQ-PAG-02).
  */
 function Pasarela({ id }: { id: string }) {
   const params = useSearchParams();
@@ -30,17 +64,60 @@ function Pasarela({ id }: { id: string }) {
   const [i, setI] = useState<Intento | null>(null);
   const [medio, setMedio] = useState<Medio>('YAPE');
   const [d, setD] = useState({ celular: '', aprobacion: '', tarjeta: '', vence: '', cvv: '' });
-  const [resultado, setResultado] = useState<{ estado: string; motivo: string } | null>(null);
+  const [resultado, setResultado] = useState<{ estado: string; motivo: string; comprobanteId?: string | null } | null>(null);
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [restante, setRestante] = useState(0);
   const [acepta, setAcepta] = useState(false);
+  const [form, setForm] = useState<Formulario | null>(null);
+  const [cargandoTarjeta, setCargandoTarjeta] = useState(false);
+
+  // Formulario de tarjeta de Izipay: se dibuja al elegir «Tarjeta» y aceptar los términos
+  useEffect(() => {
+    if (medio !== 'TARJETA' || !acepta || !i || i.estado !== 'PENDIENTE' || resultado) return;
+    let vivo = true;
+    (async () => {
+      setCargandoTarjeta(true);
+      setError('');
+      try {
+        const f = await api<Formulario>('POST', `/pasarela/${id}/tarjeta`);
+        if (!vivo) return;
+        setForm(f);
+        await cargarKrypton(f.js, f.llavePublica);
+        const KR = (window as any).KR;
+        await KR.removeForms?.();
+        await KR.setFormConfig({ formToken: f.formToken, 'kr-language': 'es-PE' });
+        // Krypton dibuja el formulario dentro de un elemento con la clase kr-embedded
+        const caja = document.getElementById('izipay');
+        if (!caja || !vivo) return;
+        caja.innerHTML = '<div class="kr-embedded"></div>';
+        await KR.renderElements('#izipay .kr-embedded');
+        KR.onSubmit(async (pago: { rawClientAnswer: string; hash: string }) => {
+          try {
+            setResultado(await api('POST', `/pasarela/${id}/tarjeta/confirmar`, { respuesta: pago.rawClientAnswer, firma: pago.hash }));
+          } catch (e: any) {
+            setError(e.message);
+          }
+          return false; // sin redirigir: el resultado se muestra aquí
+        });
+      } catch (e: any) {
+        if (vivo) setError(e.message ?? 'No se pudo abrir el formulario de tarjeta.');
+      } finally {
+        if (vivo) setCargandoTarjeta(false);
+      }
+    })();
+    return () => {
+      vivo = false;
+      (window as any).KR?.removeForms?.();
+    };
+  }, [medio, acepta, i, id, resultado]);
 
   useEffect(() => {
     api<Intento>('GET', `/pasarela/${id}`).then(setI).catch((e) => setError(e.message));
   }, [id]);
   useEffect(() => {
     if (!i) return;
+    setRestante(Math.max(0, Math.floor((new Date(i.expiraEn).getTime() - Date.now()) / 1000)));
     const t = setInterval(() => setRestante(Math.max(0, Math.floor((new Date(i.expiraEn).getTime() - Date.now()) / 1000))), 1000);
     return () => clearInterval(t);
   }, [i]);
@@ -58,18 +135,22 @@ function Pasarela({ id }: { id: string }) {
   }
 
   const set = (k: keyof typeof d, v: string) => setD((x) => ({ ...x, [k]: v }));
-  const tarjeta = d.tarjeta.replace(/\D/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ');
 
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-8">
       <div className="mx-auto max-w-sm">
         <div className="mb-4 text-center">
           <div className="text-sm font-semibold uppercase tracking-wide text-slate-500">Pasarela de pagos · modo prueba</div>
-          <div className="mt-1 text-xs text-slate-400">Simulación local: no se realiza ningún cobro real</div>
+          <div className="mt-1 text-xs text-slate-400">
+            Tarjeta: {i?.tarjeta?.includes('prueba') === false ? 'Izipay' : 'Izipay en modo prueba, sin cobro real'} · Yape y Plin: simulación
+          </div>
         </div>
         <div className="overflow-hidden rounded-3xl bg-white shadow-xl">
           <div className="bg-indigo-700 p-5 text-white">
-            <div className="text-sm opacity-80">Pollería y Brasas del Sur{i?.mesa ? ` · Mesa ${i.mesa}` : ''}</div>
+            <div className="text-sm opacity-80">
+              {i?.local ?? 'La Brasa Dorada'}
+              {i?.mesa ? ` · ${i.mesa}` : ''}
+            </div>
             <div className="text-4xl font-black">{i ? soles(i.total) : '…'}</div>
             {i && (
               <div className="mt-1 text-xs opacity-80">
@@ -90,7 +171,10 @@ function Pasarela({ id }: { id: string }) {
               <Ico n={resultado.estado === 'APROBADO' ? 'checkCirculo' : 'xCirculo'} className={`text-7xl ${resultado.estado === 'APROBADO' ? 'text-green-600' : 'text-red-600'}`} />
               <h1 className="mt-2 text-xl font-bold">{resultado.estado === 'APROBADO' ? 'Pago aprobado' : 'Pago rechazado'}</h1>
               {resultado.motivo && <p className="text-slate-500">{resultado.motivo}</p>}
-              <a href={volver} className="btn-primario mt-5 w-full bg-indigo-700 hover:bg-indigo-800">
+              <a
+                href={resultado.estado === 'APROBADO' && resultado.comprobanteId ? `/c/${resultado.comprobanteId}?volver=${encodeURIComponent(volver)}` : volver}
+                className="btn-primario mt-5 w-full bg-indigo-700 hover:bg-indigo-800"
+              >
                 {resultado.estado === 'APROBADO' ? 'Ver mi boleta' : 'Volver e intentar otra vez'}
               </a>
             </div>
@@ -115,14 +199,15 @@ function Pasarela({ id }: { id: string }) {
                 ))}
               </div>
               {medio === 'TARJETA' ? (
-                <>
-                  <input className="campo font-mono" inputMode="numeric" placeholder="Número de tarjeta" value={tarjeta} onChange={(e) => set('tarjeta', e.target.value)} />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input className="campo" placeholder="MM/AA" maxLength={5} value={d.vence} onChange={(e) => set('vence', e.target.value)} />
-                    <input className="campo" type="password" inputMode="numeric" placeholder="CVV" maxLength={4} value={d.cvv} onChange={(e) => set('cvv', e.target.value.replace(/\D/g, ''))} />
-                  </div>
-                  <p className="text-xs text-slate-500">Prueba: 4111 1111 1111 1111 (aprobada) · 4000 0000 0000 0002 (rechazada)</p>
-                </>
+                <div className="rounded-xl border border-slate-200 p-3 text-sm text-slate-600">
+                  <b>Pago con tarjeta por Izipay.</b> Tus datos van directo a la pasarela: este sistema no los ve ni los guarda.
+                  {form?.demo !== false && (
+                    <div className="mt-1 text-xs text-slate-500">
+                      Modo prueba (sin dinero real): el comercio de demostración de Izipay opera en euros, por eso verás el monto convertido. Con la cuenta del local se cobra en
+                      soles. Tarjeta de prueba: <span className="font-mono">4970 1000 0000 0055</span>, vencimiento futuro, CVV 123.
+                    </div>
+                  )}
+                </div>
               ) : (
                 <>
                   <input className="campo" inputMode="numeric" maxLength={9} placeholder="Tu celular" value={d.celular} onChange={(e) => set('celular', e.target.value.replace(/\D/g, ''))} />
@@ -154,9 +239,17 @@ function Pasarela({ id }: { id: string }) {
                 </span>
               </label>
               {error && <p className="font-semibold text-red-600">{error}</p>}
-              <button className="btn-primario w-full bg-indigo-700 text-lg hover:bg-indigo-800" disabled={enviando || !i || !acepta} onClick={pagar}>
-                {enviando ? 'Procesando…' : `Pagar ${i ? soles(i.total) : ''}`}
-              </button>
+              {medio === 'TARJETA' ? (
+                <>
+                  {!acepta && <p className="text-center text-sm text-slate-500">Acepta los términos para ver el formulario de tarjeta.</p>}
+                  {cargandoTarjeta && <p className="text-center text-sm text-slate-500">Abriendo el formulario seguro de Izipay…</p>}
+                  <div id="izipay" className="flex justify-center" />
+                </>
+              ) : (
+                <button className="btn-primario w-full bg-indigo-700 text-lg hover:bg-indigo-800" disabled={enviando || !i || !acepta} onClick={pagar}>
+                  {enviando ? 'Procesando…' : `Pagar ${i ? soles(i.total) : ''}`}
+                </button>
+              )}
               <button
                 className="block w-full text-center text-sm text-slate-500 underline"
                 onClick={() => api('POST', `/pasarela/${id}/cancelar`).finally(() => (window.location.href = volver))}
@@ -166,7 +259,7 @@ function Pasarela({ id }: { id: string }) {
             </div>
           )}
         </div>
-        <p className="mt-4 text-center text-xs text-slate-400"><Ico n="candado" /> El sistema no guarda tu tarjeta ni tu código de aprobación.</p>
+        <p className="mt-4 text-center text-xs text-slate-400"><Ico n="candado" /> El sistema no ve ni guarda tu tarjeta ni tu código de aprobación.</p>
       </div>
     </main>
   );

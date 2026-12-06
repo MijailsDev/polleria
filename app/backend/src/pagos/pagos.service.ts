@@ -10,6 +10,7 @@ import { SalonService } from '../salon/salon.service';
 import { ComprobantesService, RE_DNI, RE_RUC } from '../caja/comprobantes.service';
 import { WhatsappService } from '../perifericos/whatsapp.service';
 import { ClientesService } from '../clientes/clientes.service';
+import { Izipay, RespuestaIzipay } from './izipay';
 
 export interface EventoPasarela {
   intentoId: string;
@@ -44,9 +45,11 @@ function luhn(numero: string) {
 }
 
 /**
- * Pago en mesa desde el celular (F-09). La pasarela (Culqi / Izipay) está simulada:
- * procesa el pago y notifica al sistema con un webhook firmado con HMAC-SHA256.
- * Solo el webhook con firma válida da por pagada la cuenta (REQ-PAG-02).
+ * Pago en mesa desde el celular (F-09).
+ * - Tarjeta: formulario embebido de Izipay (pasarela real; en modo prueba con las claves de
+ *   demostración). La respuesta se acepta solo con su firma HMAC-SHA256 válida.
+ * - Yape y Plin: flujo simulado con código de aprobación, que notifica con un webhook firmado.
+ * Solo una respuesta con firma válida da por pagada la cuenta (REQ-PAG-02).
  */
 @Injectable()
 export class PagosService implements OnModuleInit, OnModuleDestroy {
@@ -54,6 +57,7 @@ export class PagosService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Pasarela');
   /** En producción se reemplaza por Culqi o Izipay con sus llaves (CULQI_LLAVE_SECRETA); el flujo de webhook es el mismo. */
   readonly proveedor = { nombre: 'Pasarela simulada (flujo Culqi/Izipay)', simulado: true };
+  readonly izipay = new Izipay();
   private reloj?: NodeJS.Timeout;
 
   constructor(
@@ -148,7 +152,63 @@ export class PagosService implements OnModuleInit, OnModuleDestroy {
       expiraEn: i.expira_en,
       mesa: i.cuenta.sesion_mesa?.mesa.numero ?? null,
       comprobanteId: i.comprobante_id,
+      local: this.config.texto('razon_social'),
+      tarjeta: this.izipay.nombre,
     };
+  }
+
+  private async pendiente(id: string) {
+    const i = await this.prisma.pago_en_linea.findUnique({ where: { id } });
+    if (!i) throw new NotFoundException('Pago no encontrado');
+    if (i.estado !== 'PENDIENTE' || i.expira_en <= new Date()) throw new BadRequestException('Este pago ya no está disponible. Vuelve a la carta e inténtalo otra vez.');
+    return i;
+  }
+
+  /** Formulario de tarjeta de Izipay para este pago (consumo + propina). */
+  async formularioTarjeta(id: string, baseApi: string | null) {
+    const i = await this.pendiente(id);
+    const centimos = aCentimos(i.monto) + aCentimos(i.propina);
+    try {
+      const formToken = await this.izipay.crearFormulario({
+        centimos,
+        orden: i.id,
+        referencia: `cuenta-${i.cuenta_id.slice(0, 8)}`,
+        // La notificación servidor a servidor (IPN) solo puede llegar a una dirección pública
+        ipn: baseApi && !/localhost|127.0.0.1/.test(baseApi) ? `${baseApi}/api/webhooks/izipay` : null,
+      });
+      return this.izipay.publico(formToken);
+    } catch (e) {
+      this.log.error(`Izipay: ${(e as Error).message}`);
+      throw new ServiceUnavailableException('La pasarela de tarjetas no responde. Prueba con Yape o Plin, o paga en caja.');
+    }
+  }
+
+  /**
+   * Respuesta de Izipay (del navegador o de la notificación IPN). Solo con firma válida, el
+   * mismo pago y el mismo monto se da por pagada la cuenta. Es idempotente.
+   */
+  async respuestaTarjeta(respuesta: string, firma: string, origen: 'navegador' | 'ipn', idEsperado?: string) {
+    if (!this.izipay.verificar(respuesta, firma, origen)) {
+      this.log.warn(`Respuesta de Izipay con firma inválida (${origen})`);
+      throw new UnauthorizedException('Firma de la pasarela inválida');
+    }
+    const r = JSON.parse(respuesta) as RespuestaIzipay;
+    const id = r.orderDetails?.orderId;
+    if (!id || (idEsperado && id !== idEsperado)) throw new BadRequestException('La respuesta no corresponde a este pago.');
+    const i = await this.prisma.pago_en_linea.findUnique({ where: { id } });
+    if (!i) throw new NotFoundException('Pago no encontrado');
+    const t = r.transactions?.[0];
+    if (r.orderStatus !== 'PAID' || !t) return { estado: 'RECHAZADO', motivo: `Pago no aprobado por el banco (${t?.detailedStatus ?? r.orderStatus})` };
+    const esperado = this.izipay.cobro(aCentimos(i.monto) + aCentimos(i.propina));
+    if (r.orderDetails.orderTotalAmount !== esperado.amount || r.orderDetails.orderCurrency !== esperado.currency) throw new BadRequestException('El monto pagado no coincide.');
+    await this.aplicar({ intentoId: i.id, estado: 'APROBADO', idTransaccion: t.uuid, medio: 'TARJETA', monto: Number(i.monto), propina: Number(i.propina) });
+    const tarjeta = t.transactionDetails?.cardDetails;
+    return { estado: 'APROBADO', motivo: tarjeta?.pan ? `${tarjeta.effectiveBrand ?? 'Tarjeta'} ${tarjeta.pan}` : '', comprobanteId: await this.comprobanteDe(i.id) };
+  }
+
+  /** Comprobante emitido por un pago aprobado (para abrir la boleta directo desde la pasarela). */
+  private async comprobanteDe(intentoId: string) {
+    return (await this.prisma.pago_en_linea.findUnique({ where: { id: intentoId }, select: { comprobante_id: true } }))?.comprobante_id ?? null;
   }
 
   /**
@@ -184,7 +244,7 @@ export class PagosService implements OnModuleInit, OnModuleDestroy {
     // La pasarela notifica al servidor con su firma (servidor a servidor)
     const cuerpo = JSON.stringify(evento);
     await this.webhook(cuerpo, this.firmar(cuerpo));
-    return { estado: evento.estado, motivo };
+    return { estado: evento.estado, motivo, comprobanteId: await this.comprobanteDe(i.id) };
   }
 
   /** El comensal cancela: la cuenta se desbloquea de inmediato. */
@@ -206,7 +266,11 @@ export class PagosService implements OnModuleInit, OnModuleDestroy {
       this.log.warn('Webhook con firma inválida rechazado');
       throw new UnauthorizedException('Firma inválida');
     }
-    const ev = JSON.parse(cuerpo) as EventoPasarela;
+    return this.aplicar(JSON.parse(cuerpo) as EventoPasarela);
+  }
+
+  /** Aplica a la cuenta un resultado de la pasarela ya verificado. */
+  private async aplicar(ev: EventoPasarela) {
     const i = await this.prisma.pago_en_linea.findUnique({ where: { id: ev.intentoId } });
     if (!i) throw new NotFoundException('Pago no encontrado');
     if (i.estado !== 'PENDIENTE') return { ok: true, repetido: true };

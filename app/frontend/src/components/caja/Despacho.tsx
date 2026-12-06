@@ -9,7 +9,16 @@ import { PedirPin } from '@/components/PedirPin';
 
 type Avisar = (a: { texto: string; tipo?: 'error' | 'ok' }) => void;
 interface PedidoTablero extends Comanda { total: number; saldo: number; estadoCuenta: string }
-interface Grupo { repartidorId: string; repartidor: string; cobrar: number; vueltos: number; pedidos: { pedidoId: string; numero: number; cliente: string; estado: string; saldo: number; pagaCon: number | null; vuelto: number }[] }
+interface Grupo {
+  repartidorId: string;
+  repartidor: string;
+  cobrar: number;
+  efectivo: number;
+  digital: number;
+  vueltos: number;
+  pedidos: { pedidoId: string; numero: number; cliente: string; estado: string; saldo: number; medio: string; operacion: string | null; pagaCon: number | null; vuelto: number }[];
+}
+const MEDIO_COBRO: Record<string, string> = { EFECTIVO: 'efectivo', YAPE: 'Yape', PLIN: 'Plin', TARJETA: 'POS' };
 interface Cliente { nombre: string; documento: string | null; direcciones: { direccion: string; referencia: string | null }[] }
 
 const COLUMNAS = [
@@ -174,15 +183,16 @@ export function Despacho({ alAviso, alCobrar }: { alAviso: Avisar; alCobrar: (cu
 
       <section className="tarjeta p-5">
         <h3 className="text-lg font-bold">Liquidación de repartidores</h3>
-        <p className="mb-3 text-sm text-slate-500">Al volver, el repartidor rinde el efectivo de las entregas. Se emite la boleta de cada pedido.</p>
+        <p className="mb-3 text-sm text-slate-500">Al volver, el repartidor rinde el efectivo de las entregas. Lo cobrado por Yape, Plin o POS se registra con su número de operación.</p>
         {liquidar.length === 0 && <p className="text-slate-500">No hay entregas pendientes de liquidar.</p>}
         <div className="grid gap-3 md:grid-cols-2">
           {liquidar.map((g) => (
             <div key={g.repartidorId} className="rounded-xl border border-slate-200 p-4">
               <div className="flex justify-between font-bold">
                 <span><Ico n="moto" /> {g.repartidor}</span>
-                <span>Debe rendir {soles(g.cobrar)}</span>
+                <span>Debe rendir {soles(g.efectivo)}</span>
               </div>
+              {g.digital > 0 && <div className="text-right text-xs text-slate-500">+ {soles(g.digital)} por Yape, Plin o POS (revisa que haya llegado a la cuenta)</div>}
               {g.pedidos.map((p) => (
                 <div key={p.pedidoId} className="flex justify-between text-sm">
                   <span>
@@ -190,6 +200,8 @@ export function Despacho({ alAviso, alCobrar }: { alAviso: Avisar; alCobrar: (cu
                   </span>
                   <span>
                     {soles(p.saldo)}
+                    {p.saldo > 0 && p.estado !== 'EN_RUTA' && ` · ${MEDIO_COBRO[p.medio] ?? p.medio}`}
+                    {p.operacion && <span className="text-slate-500"> n.° {p.operacion}</span>}
                     {p.vuelto > 0 && ` (vuelto ${soles(p.vuelto)})`}
                   </span>
                 </div>
@@ -198,9 +210,9 @@ export function Despacho({ alAviso, alCobrar }: { alAviso: Avisar; alCobrar: (cu
                 <input className="campo" inputMode="decimal" placeholder="Efectivo que entrega" value={rendido[g.repartidorId] ?? ''} onChange={(e) => setRendido({ ...rendido, [g.repartidorId]: e.target.value })} />
                 <button
                   className="btn-verde"
-                  disabled={!rendido[g.repartidorId] || g.cobrar === 0}
+                  disabled={(g.efectivo > 0 && !rendido[g.repartidorId]) || !g.pedidos.some((p) => p.estado === 'ENTREGADO')}
                   onClick={() =>
-                    api<{ diferencia: number }>('POST', `/repartidores/${g.repartidorId}/liquidar`, { rendido: Number(rendido[g.repartidorId]) })
+                    api<{ diferencia: number }>('POST', `/repartidores/${g.repartidorId}/liquidar`, { rendido: Number(rendido[g.repartidorId] || 0) })
                       .then((r) => {
                         alAviso({ texto: r.diferencia === 0 ? 'Liquidación cuadrada ✓' : `Liquidado con diferencia de ${soles(r.diferencia)}`, tipo: r.diferencia === 0 ? 'ok' : 'error' });
                         setRendido({ ...rendido, [g.repartidorId]: '' });
