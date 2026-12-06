@@ -345,7 +345,7 @@ export default function CartaQR({ params }: { params: Promise<{ numero: string }
                   : `${cliente.compras} de ${cliente.meta} compras · luego tus combos exclusivos`}
             </span>
             <span className={`relative mt-3 inline-flex min-h-11 items-center gap-1 rounded-full px-5 text-base font-extrabold shadow ${cliente?.frecuente ? 'bg-amber-950 text-amber-200' : 'bg-white text-brasa-900'}`}>
-              {!cliente ? 'Unirme gratis' : cliente.frecuente ? 'Ver mis beneficios' : 'Ver mi avance'} <span aria-hidden>›</span>
+              {!cliente ? 'Unirme gratis' : cliente.frecuente ? 'Mis beneficios y datos' : 'Mis datos y avance'} <span aria-hidden>›</span>
             </span>
           </button>
           <div className="relative px-4 pt-4">
@@ -548,7 +548,7 @@ export default function CartaQR({ params }: { params: Promise<{ numero: string }
           }}
         />
       )}
-      {verFrecuente && <ClienteFrecuente cliente={cliente} alCambiar={cambiarCliente} alCerrar={() => setVerFrecuente(false)} />}
+      {verFrecuente && <ClienteFrecuente cliente={cliente} alCambiar={cambiarCliente} alCerrar={() => setVerFrecuente(false)} alAvisar={(t) => avisar(t)} />}
       {canal && (
         <div className="mt-8 flex flex-col items-center gap-1 px-4 text-center">
           <BotonCanal enlace={canal} />

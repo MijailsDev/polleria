@@ -208,6 +208,47 @@ export class ClientesService {
     return this.estado(c.id);
   }
 
+  // ---------------------------------------------------------------- Mis datos (el cliente gestiona lo suyo)
+
+  /** Cambia el nombre o apodo con el que el local lo saluda (vacío = sin nombre). */
+  async cambiarNombre(clienteId: string, nombre: string | null | undefined) {
+    const limpio = String(nombre ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || null;
+    const c = await this.prisma.cliente_frecuente.update({ where: { id: clienteId }, data: { nombre: limpio } }).catch(() => null);
+    if (!c) throw new NotFoundException('Cliente no encontrado. Vuelve a identificarte.');
+    return this.estado(c.id);
+  }
+
+  /** Sus últimas visitas pagadas y si cuentan para la meta (transparencia del programa). */
+  async misVisitas(clienteId: string) {
+    const r = this.regla();
+    const desde = Date.now() - r.dias * 86_400_000;
+    const filas = await this.prisma.compra_cliente.findMany({ where: { cliente_id: clienteId }, orderBy: { creado_en: 'desc' }, take: 10 });
+    return filas.map((f) => ({
+      fecha: f.creado_en,
+      monto: Number(f.monto),
+      cuenta: +f.creado_en >= desde && aCentimos(Number(f.monto)) >= r.minimo,
+    }));
+  }
+
+  /**
+   * Derecho de cancelación (Ley 29733): borra al cliente, sus compras acumuladas, sus códigos y
+   * los mensajes que aún no se enviaron. Los comprobantes no cambian (son de la venta, no del
+   * programa). En la bitácora queda solo el hecho, sin datos personales.
+   */
+  async eliminar(clienteId: string) {
+    const c = await this.prisma.cliente_frecuente.findUnique({ where: { id: clienteId } });
+    if (!c) throw new NotFoundException('Cliente no encontrado.');
+    const destinos = [c.celular, c.correo].filter((x): x is string => !!x);
+    await this.prisma.$transaction([
+      this.prisma.codigo_verificacion.deleteMany({ where: { destino: { in: destinos } } }),
+      this.prisma.mensaje_saliente.deleteMany({ where: { destino: { in: destinos }, estado: 'EN_COLA' } }),
+      this.prisma.correo_saliente.deleteMany({ where: { destino: { in: destinos }, estado: 'EN_COLA' } }),
+      this.prisma.cliente_frecuente.delete({ where: { id: c.id } }),
+    ]);
+    await this.bitacora.registrar('CLIENTE_FRECUENTE_BAJA', 'cliente_frecuente', c.id, null);
+    return { ok: true };
+  }
+
   // ---------------------------------------------------------------- Compras
 
   /** Suma la compra de una cuenta (una visita cuenta una vez; pagos divididos se acumulan). */
