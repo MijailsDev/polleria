@@ -135,11 +135,29 @@ function BannerSinConexion({ conectado }: { conectado: boolean }) {
   );
 }
 
-/** Mensaje flotante breve. */
+/** Segundos que se ve una confirmación antes de ocultarse sola. */
+const SEGUNDOS_AVISO = 4;
+
+/**
+ * Mensaje flotante breve. Las confirmaciones (verde) y los avisos se ocultan solos a los
+ * 4 segundos; mientras el mouse está encima no se ocultan, para alcanzar a leerlos. Los
+ * errores y las alertas de seguridad (rojo) se quedan hasta cerrarlos: no deben pasar inadvertidos.
+ */
 export function Aviso({ texto, tipo = 'info', alCerrar }: { texto: string; tipo?: 'info' | 'error' | 'ok'; alCerrar: () => void }) {
   const color = tipo === 'error' ? 'bg-red-700' : tipo === 'ok' ? 'bg-green-700' : 'bg-slate-900';
+  const [encima, setEncima] = useState(false);
+  useEffect(() => {
+    if (tipo === 'error' || encima) return;
+    // Cada mensaje nuevo reinicia la cuenta
+    const t = setTimeout(alCerrar, SEGUNDOS_AVISO * 1000);
+    return () => clearTimeout(t);
+    // alCerrar cambia en cada render del padre: solo cuenta el mensaje
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [texto, tipo, encima]);
   return (
     <div
+      onMouseEnter={() => setEncima(true)}
+      onMouseLeave={() => setEncima(false)}
       role={tipo === 'error' ? 'alert' : 'status'}
       className={`no-imprimir fixed bottom-4 left-1/2 z-[60] flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-3 font-medium text-white shadow-xl animar-entrada ${color}`}
       style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
