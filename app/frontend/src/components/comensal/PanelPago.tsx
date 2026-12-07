@@ -82,7 +82,7 @@ export function PanelPago({
         celular: celular || undefined,
         enlaceBase: window.location.origin,
       });
-      router.push(`/pasarela/${r.intentoId}?volver=${encodeURIComponent('/m/' + numero + '#cuenta')}`);
+      router.push(`/pasarela/${r.intentoId}?volver=${encodeURIComponent(window.location.pathname + window.location.search + '#cuenta')}`);
     } catch (e: any) {
       alError(e.message);
       setEnviando(false);

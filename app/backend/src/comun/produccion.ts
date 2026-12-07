@@ -8,6 +8,17 @@ const PIN_DE_PRUEBA = ['1234', '1111', '2222', '3333', '0000'];
 
 export const enProduccion = () => process.env.NODE_ENV === 'production';
 
+/**
+ * Pago con Yape o Plin «simulado» desde el celular del comensal: Yape y Plin no ofrecen una API
+ * pública para comercios pequeños, así que la pasarela de demostración aprueba cualquier código.
+ * En producción queda APAGADO salvo que se active a propósito con PAGOS_SIMULADOS=si (por ejemplo,
+ * para la demostración); si no, alguien podría marcar su cuenta como pagada sin pagar.
+ */
+export const pagosSimulados = () => {
+  const v = (process.env.PAGOS_SIMULADOS ?? '').toLowerCase();
+  return v === 'si' || v === 'sí' || v === 'true' ? true : v === 'no' || v === 'false' ? false : !enProduccion();
+};
+
 export async function verificarProduccion(prisma: PrismaService) {
   const log = new Logger('Seguridad');
   const problemas: string[] = [];
@@ -32,6 +43,7 @@ export async function verificarProduccion(prisma: PrismaService) {
     if (u.rol === 'ADMINISTRADOR' && !u.totp_activo) avisos.push(`El administrador «${u.nombre}» no tiene la verificación en dos pasos (Administración → Equipos y seguridad).`);
   }
 
+  if (enProduccion() && pagosSimulados()) avisos.push('PAGOS_SIMULADOS=si: el pago con Yape/Plin desde el celular es de DEMOSTRACIÓN (aprueba cualquier código). Quítalo cuando el local cobre de verdad.');
   if ((process.env.CORS_ORIGIN ?? '').split(',').filter(Boolean).length === 1 && enProduccion()) avisos.push('CORS_ORIGIN tiene un solo dominio: si usas dos (comensal y personal), escribe ambos separados por coma.');
   for (const a of avisos) (enProduccion() ? log.warn(a) : log.debug(a));
   if (!problemas.length) return;

@@ -93,7 +93,10 @@ export default function CartaQR({ params }: { params: Promise<{ numero: string }
   );
 
   useEffect(() => {
-    api<{ mesa: { id: string; numero: string }; token: string }>('GET', `/qr/${numero}`)
+    // La clave impresa en el QR (?k=…) se recuerda en esta pestaña para volver desde la pasarela
+    const k = new URLSearchParams(window.location.search).get('k') || sessionStorage.getItem(`qr-${numero}`) || '';
+    if (k) sessionStorage.setItem(`qr-${numero}`, k);
+    api<{ mesa: { id: string; numero: string }; token: string }>('GET', `/qr/${encodeURIComponent(numero)}?k=${encodeURIComponent(k)}`)
       .then((r) => {
         setToken(r.token);
         setMesaId(r.mesa.id);

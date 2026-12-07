@@ -6,7 +6,7 @@ import { CorreoService } from '../perifericos/correo.service';
 import { PrismaService } from '../comun/prisma.service';
 
 /** Intentos sospechosos que se cuentan en una ventana de 10 minutos. */
-export type Sospecha = 'PIN_FALLIDO' | 'EQUIPO_NO_VINCULADO' | 'CODIGO_EQUIPO' | 'ADMIN_FALLIDO';
+export type Sospecha = 'PIN_FALLIDO' | 'EQUIPO_NO_VINCULADO' | 'CODIGO_EQUIPO' | 'ADMIN_FALLIDO' | 'PIN_AUTORIZACION' | 'QR_INVALIDO';
 
 const VENTANA_MS = 10 * 60 * 1000;
 const REGLAS: Record<Sospecha, { umbral: number; texto: (n: number, ips: string) => string }> = {
@@ -14,6 +14,8 @@ const REGLAS: Record<Sospecha, { umbral: number; texto: (n: number, ips: string)
   EQUIPO_NO_VINCULADO: { umbral: 5, texto: (n, ips) => `${n} intentos de entrar al sistema del personal desde equipos no vinculados (${ips}).` },
   CODIGO_EQUIPO: { umbral: 3, texto: (n, ips) => `${n} códigos de vinculación incorrectos (${ips}). Alguien podría estar intentando vincular un equipo.` },
   ADMIN_FALLIDO: { umbral: 3, texto: (n, ips) => `${n} intentos fallidos de ingresar como administrador (${ips}).` },
+  PIN_AUTORIZACION: { umbral: 3, texto: (n) => `${n} PIN de administrador incorrectos al autorizar descuentos, anulaciones o egresos. Alguien del personal podría estar adivinando tu PIN.` },
+  QR_INVALIDO: { umbral: 10, texto: (n, ips) => `${n} intentos de abrir mesas con un código QR falso (${ips}). Alguien podría estar probando direcciones de mesas.` },
 };
 
 /**

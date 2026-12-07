@@ -1,0 +1,50 @@
+# Respaldo diario de la base de datos de la nube (Supabase), fuera de Supabase y CIFRADO.
+# Protege contra borrados accidentales, ransomware o la pérdida de la cuenta: el plan
+# gratuito de Supabase no guarda respaldos descargables.
+#
+# El respaldo se cifra con AES-256 (openssl, clave derivada con PBKDF2) ANTES de subirlo:
+# el repositorio es público y sin la clave el archivo es ilegible. Se conserva 14 días.
+#
+# Para activarlo: GitHub → Settings → Secrets and variables → Actions → Secrets:
+#   SUPABASE_DB_URL  la misma DATABASE_URL de Render (Session pooler, puerto 5432)
+#   RESPALDO_CLAVE   una frase larga y aleatoria; guárdala fuera de GitHub (sin ella no se restaura)
+# Restaurar:  openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in polleria.dump.enc -out polleria.dump
+#             (pide la clave) y luego base_de_datos\restaurar.ps1 -Archivo polleria.dump
+name: Respaldo de la nube
+
+on:
+  schedule:
+    - cron: '30 8 * * *' # 3:30 (Lima), fuera del horario de atención
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Respaldar y cifrar
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          RESPALDO_CLAVE: ${{ secrets.RESPALDO_CLAVE }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$RESPALDO_CLAVE" ]; then
+            echo "Faltan los secretos SUPABASE_DB_URL o RESPALDO_CLAVE; no se hace nada."
+            exit 0
+          fi
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          URL="${SUPABASE_DB_URL%%\?*}?sslmode=require"
+          /usr/lib/postgresql/17/bin/pg_dump "$URL" -Fc --no-owner --no-privileges -n public \
+            | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:RESPALDO_CLAVE -out polleria.dump.enc
+          ls -l polleria.dump.enc
+          test "$(stat -c %s polleria.dump.enc)" -gt 10000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-${{ github.run_number }}
+          path: polleria.dump.enc
+          retention-days: 14
+          if-no-files-found: ignore

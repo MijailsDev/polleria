@@ -48,6 +48,13 @@ export class ClientesController {
     return this.clientes.misVisitas(this.id(token));
   }
 
+  /** Mis datos: descargar todo lo que el programa guarda de mí (derecho de acceso). */
+  @Get('frecuentes/yo/exportar')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  exportar(@Headers('x-cliente') token?: string) {
+    return this.clientes.exportar(this.id(token));
+  }
+
   /** Mis datos: borrar mi cuenta del programa (derecho de cancelación). */
   @Delete('frecuentes/yo')
   @Throttle({ default: { limit: 3, ttl: 60_000 } })

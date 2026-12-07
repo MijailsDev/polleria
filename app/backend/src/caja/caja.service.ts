@@ -80,7 +80,7 @@ export class CajaService {
     const limite = this.config.numero('limite_egreso');
     if (tipo === 'EGRESO' && cent > aCentimos(limite)) {
       if (!pinAdmin) throw new BadRequestException(`Los egresos mayores a S/ ${limite.toFixed(2)} requieren el PIN del administrador.`);
-      autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+      autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     }
     const m = await this.prisma.movimiento_caja.create({
       data: { turno_id: t.id, tipo, monto: aSoles(cent), motivo: motivo.trim(), autorizado_por: autorizadoPor },
@@ -93,7 +93,7 @@ export class CajaService {
   /** Apertura de gaveta sin venta: requiere PIN del administrador y queda registrada (REQ-CAJ-06). */
   async abrirGaveta(usuarioId: string, motivo: string, pinAdmin: string) {
     if (!motivo?.trim()) throw new BadRequestException('Escribe el motivo.');
-    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     await this.bitacora.registrar('ABRIR_GAVETA', 'turno', null, usuarioId, { motivo: motivo.trim(), autorizadoPor });
     await this.impresion.abrirGaveta(motivo.trim());
     return { ok: true };
@@ -257,7 +257,7 @@ export class CajaService {
   }
 
   async reabrirTurno(turnoId: string, pinAdmin: string, usuarioId: string) {
-    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     const t = await this.prisma.turno.findUnique({ where: { id: turnoId } });
     if (!t?.cierre) throw new BadRequestException('Ese turno no está cerrado.');
     if (await this.turnoAbierto(t.usuario_id)) throw new BadRequestException('El cajero ya tiene otro turno abierto.');
@@ -435,7 +435,7 @@ export class CajaService {
   /** Descuento o cortesía sobre el total, con PIN del administrador y motivo (REQ-CAJ-07). */
   async descuento(cuentaId: string, d: { monto?: number; porcentaje?: number; motivo: string; pinAdmin: string }, usuarioId: string) {
     if (!d.motivo?.trim()) throw new BadRequestException('Escribe el motivo del descuento.');
-    const autorizadoPor = await this.auth.autorizarAdmin(d.pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(d.pinAdmin, usuarioId);
     const r = await this.prisma.$transaction(async (tx) => {
       const cuenta = await tx.cuenta.findUnique({ where: { id: cuentaId }, include: { pago: true, sesion_mesa: true } });
       if (!cuenta || cuenta.estado !== 'ABIERTA') throw new BadRequestException('La cuenta no está abierta.');
@@ -460,7 +460,7 @@ export class CajaService {
    */
   async fuga(cuentaId: string, motivo: string, pinAdmin: string, usuarioId: string) {
     if (!motivo?.trim()) throw new BadRequestException('Describe lo ocurrido.');
-    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     const mesaId = await this.prisma.$transaction(async (tx) => {
       const cuenta = await tx.cuenta.findUnique({ where: { id: cuentaId }, include: { sesion_mesa: true, pago: true } });
       if (!cuenta || cuenta.estado !== 'ABIERTA') throw new BadRequestException('La cuenta no está abierta.');

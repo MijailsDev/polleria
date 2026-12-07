@@ -1,0 +1,13 @@
+# Configuración de Gitleaks (búsqueda de secretos). Se usan todas las reglas por defecto y
+# solo se excluyen las claves PÚBLICAS de demostración que Lyra/Izipay publica en su
+# documentación (comercio «Demo shop», modo TEST, sin dinero real).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Claves públicas de demostración de Izipay/Lyra"
+regexes = [
+  '''testpassword_DEMOPRIVATEKEY23G4475zXZQ2UA5x7M''',
+  '''testpublickey_DEMOPUBLICKEY95me92597fd28tGD4r5''',
+  '''38453613e7f44dc58732bad3dca2bca3''',
+]

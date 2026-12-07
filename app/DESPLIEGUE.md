@@ -64,6 +64,7 @@ Variables de entorno (Environment):
 | `CORS_ORIGIN` | Las dos webs, separadas por coma, por ejemplo `https://polleria-carta.vercel.app,https://polleria-brasa-dorada.vercel.app` |
 | `TASA_IMPUESTO` | `0.105` |
 | `SIMULADORES` | `true` para la demostración (impresora virtual, WhatsApp y correo simulados) |
+| `PAGOS_SIMULADOS` | `si` solo para la demostración: habilita el pago con Yape/Plin simulado desde el celular (aprueba cualquier código). Sin ella, en producción solo se paga con tarjeta (Izipay) o en caja. |
 | `BREVO_API_KEY` y `CORREO_REMITENTE` | Correos reales (códigos y avisos de clientes frecuentes). Ver «Paso 5». Sin ellas, los correos llegan a la bandeja simulada `/correo`. |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` y `WHATSAPP_PLANTILLA_CODIGO` | WhatsApp real (Meta). Ver «Paso 5». Sin ellas, los mensajes llegan al celular simulado `/whatsapp`. |
 

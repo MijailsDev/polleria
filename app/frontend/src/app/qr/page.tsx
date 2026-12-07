@@ -21,6 +21,7 @@ export default function PaginaQR() {
   const [base, setBase] = useState('');
   const [imagenes, setImagenes] = useState<Record<string, string>>({});
   const [MESAS, setMesas] = useState<string[]>([]);
+  const [cambiando, setCambiando] = useState(false);
   const canal = useCanalWhatsapp();
   // Qué se imprime: los QR de las mesas o la hoja de stickers del canal de WhatsApp
   const [hoja, setHoja] = useState<'mesas' | 'canal'>('mesas');
@@ -29,13 +30,26 @@ export default function PaginaQR() {
     if (!sesion) return;
     const b = urlComensal();
     setBase(b);
-    api<string[]>('GET', '/qr-mesas').then((mesas) => {
-      setMesas(mesas);
-      return Promise.all(mesas.map(async (m) => [m, await QRCode.toDataURL(`${b}/m/${m}`, { margin: 1, width: 280 })] as const)).then((l) =>
-      setImagenes(Object.fromEntries(l)),
-    );
-    });
+    api<{ numero: string; clave: string }[]>('GET', '/qr-mesas').then((mesas) => dibujar(b, mesas));
   }, [sesion]);
+
+  // Cada QR lleva la clave secreta de su mesa: sin ella no se abre la carta desde fuera del local
+  function dibujar(b: string, mesas: { numero: string; clave: string }[]) {
+    setMesas(mesas.map((m) => m.numero));
+    return Promise.all(
+      mesas.map(async (m) => [m.numero, await QRCode.toDataURL(`${b}/m/${encodeURIComponent(m.numero)}?k=${m.clave}`, { margin: 1, width: 280 })] as const),
+    ).then((l) => setImagenes(Object.fromEntries(l)));
+  }
+
+  async function cambiarClaves() {
+    if (!confirm('Se generarán QR nuevos para todas las mesas y los QR impresos dejarán de funcionar. Úsalo si una foto de un QR circula fuera del local. ¿Continuar?')) return;
+    setCambiando(true);
+    try {
+      await dibujar(base, await api<{ numero: string; clave: string }[]>('POST', '/qr-mesas/claves'));
+    } finally {
+      setCambiando(false);
+    }
+  }
 
   const esLocalhost = base.includes('localhost') || base.includes('127.0.0.1');
 
@@ -56,6 +70,11 @@ export default function PaginaQR() {
             </button>
           ))}
         </div>
+        {hoja === 'mesas' && (
+          <button className="btn-secundario" disabled={cambiando} onClick={cambiarClaves} title="Los QR impresos dejan de funcionar">
+            {cambiando ? 'Cambiando…' : 'Cambiar claves de los QR'}
+          </button>
+        )}
         <button className="btn-primario" onClick={() => window.print()}>
           <Ico n="impresora" /> Imprimir
         </button>
@@ -70,7 +89,7 @@ export default function PaginaQR() {
         </div>
       )}
       <p className="no-imprimir mb-4 text-sm text-slate-600">
-        Los QR abren <b>{base || '…'}/m/…</b>
+        Los QR abren <b>{base || '…'}/m/…</b> con la clave secreta de cada mesa: escribir solo el número de mesa no abre la carta.
       </p>
       {esLocalhost && (
         <div className="no-imprimir mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">

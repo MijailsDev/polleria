@@ -29,6 +29,11 @@ check('Admin sin contraseña rechazado', sinPass.status === 401, sinPass.body.me
 const admin = (await req('POST', '/auth/login', { usuarioId: id('ADMINISTRADOR'), pin: PIN, password: 'Admin2026!' })).body.token;
 check('Login de mozo, cajera, repartidor y admin', !!(mozo && caja && repa && admin));
 
+// Cada QR lleva la clave secreta de su mesa (la hoja impresa la obtiene del administrador)
+const clavesQR = Object.fromEntries(((await req('GET', '/qr-mesas', null, admin)).body ?? []).map((m) => [m.numero, m.clave]));
+const qr = (numero) => `/qr/${encodeURIComponent(numero)}?k=${clavesQR[numero] ?? ''}`;
+check('Seguridad: la lista de QR exige sesión de administrador', (await req('GET', '/qr-mesas')).status === 401 && (await req('GET', '/qr-mesas', null, mozo)).status === 403);
+
 // Asegurar sin internet = false y stock suficiente
 await req('PATCH', '/admin/config/sin_internet', { valor: false }, admin);
 await req('POST', '/inventario/ingreso', { pollos: 20 }, caja);
@@ -54,7 +59,7 @@ mesas = (await req('GET', '/mesas', null, mozo)).body;
 check(`${B.numero} unida a ${A.numero}`, mesas.find((m) => m.id === B.id).unidaA === A.numero);
 let cuentaA = (await req('GET', `/cuentas/mesa/${A.id}`, null, caja)).body;
 check('Cuenta maestra = 24+24+9 = 57', cuentaA.total === 57, cuentaA.total);
-const qrB = (await req('GET', `/qr/${B.numero}`)).body;
+const qrB = (await req('GET', qr(B.numero))).body;
 const pqB = await req('POST', '/qr/pedidos', { token: qrB.token, items: [{ productoId: gaseosa.id, cantidad: 1 }] });
 await req('POST', `/pedidos/${pqB.body.pedidoId}/confirmar`, null, mozo);
 cuentaA = (await req('GET', `/cuentas/mesa/${A.id}`, null, caja)).body;
@@ -87,7 +92,7 @@ check('Total con descuento = 25.65', cuentaA.total === 25.65, cuentaA.total);
 check('Reimprimir comanda', (await req('POST', `/pedidos/${cuentaA.pedidos[0].id}/reimprimir`, null, mozo)).status === 201);
 
 // ---------------------------------------------------------------- Pago en mesa desde el celular (F-09)
-const qrA = (await req('GET', `/qr/${A.numero}`)).body;
+const qrA = (await req('GET', qr(A.numero))).body;
 const ini = await req('POST', '/qr/pago/iniciar', { token: qrA.token });
 check('Iniciar pago en línea', ini.status === 201 && ini.body.monto === 25.65, JSON.stringify(ini.body));
 const bloq = await req('POST', `/cuentas/${cuentaA.cuentaId}/cobrar`, { pagos: [{ medio: 'YAPE', monto: 25.65, numeroOperacion: 'X1' }], comprobante: { tipo: 'BOLETA' } }, caja);
@@ -382,7 +387,7 @@ check('Reporte en Excel (.xlsx real)', xlsx.ok && bytes[0] === 0x50 && bytes[1] 
 // ================================================================ Experiencia del comensal (carta QR)
 mesas = (await req('GET', '/mesas', null, mozo)).body;
 const D = mesas.find((m) => m.estado === 'LIBRE' && m.id !== C.id);
-const qrD = (await req('GET', `/qr/${D.numero}`)).body;
+const qrD = (await req('GET', qr(D.numero))).body;
 const tk = qrD.token;
 
 // 3 y 9: fotos, descripción y lo más pedido
@@ -481,7 +486,8 @@ check('El mozo ingresa desde la tablet vinculada', !!mozoEq && (await req('GET',
 check('Su sesión copiada a otro equipo no sirve', (await req('GET', '/mesas', null, mozoEq)).status === 401);
 check('Una sesión abierta sin equipo deja de servir', (await req('GET', '/mesas', null, mozo)).status === 401);
 check('Cocina y simuladores piden equipo vinculado', (await req('GET', '/cocina')).status === 403 && (await req('GET', '/whatsapp/chats')).status === 403 && (await req('GET', '/cocina', null, null, X)).status === 200);
-check('La carta QR del comensal sigue pública', (await req('GET', '/carta')).status === 200 && (await req('GET', `/qr/${A.numero}`)).status === 200);
+check('La carta QR del comensal sigue pública', (await req('GET', '/carta')).status === 200 && (await req('GET', qr(A.numero))).status === 200);
+check('Seguridad: sin la clave del QR no se abre la mesa', (await req('GET', `/qr/${A.numero}`)).status === 404 && (await req('GET', `/qr/${A.numero}?k=0000000000000000`)).status === 404);
 const nombreAdmin = usuarios.find((u) => u.rol === 'ADMINISTRADOR').nombre;
 check('Admin remoto con PIN incorrecto rechazado', (await req('POST', '/auth/login-admin', { nombre: nombreAdmin, password: 'Admin2026!', pin: '9999' })).status === 401);
 check('Admin remoto con usuario inexistente rechazado', (await req('POST', '/auth/login-admin', { nombre: 'nadie', password: 'x', pin: '1234' })).status === 401);
@@ -543,7 +549,7 @@ check('La vinculación queda en la bitácora', Array.isArray(bitEq) && bitEq.len
   await req('PATCH', '/admin/config/frecuente_compras', { valor: 1 }, admF);
   mesas = (await req('GET', '/mesas', null, mozoF)).body;
   const mF = mesas.find((m) => m.estado === 'LIBRE');
-  const qrF = (await req('GET', `/qr/${mF.numero}`)).body;
+  const qrF = (await req('GET', qr(mF.numero))).body;
   check('Antes de comprar aún no ve los combos exclusivos', exclusivosDe((await req('GET', '/carta', null, null, X)).body).length === 0);
   const exclusivo = (await req('GET', '/admin/carta', null, admF)).body.flatMap((c) => c.productos).find((p) => p.soloFrecuentes && p.activo);
   const itemCombo = { productoId: exclusivo.id, cantidad: 1, opciones: exclusivo.grupos.map((g) => g.opciones[0].id) };
@@ -564,7 +570,7 @@ check('La vinculación queda en la bitácora', Array.isArray(bitEq) && bitEq.len
   }
   check('Recibe la bienvenida de cliente frecuente (aceptó promociones)', !!bienvenida);
   const otraMesa = (await req('GET', '/mesas', null, mozoF)).body.find((m) => m.estado === 'LIBRE' && m.id !== mF.id);
-  const qrF2 = (await req('GET', `/qr/${otraMesa.numero}`)).body;
+  const qrF2 = (await req('GET', qr(otraMesa.numero))).body;
   const pCombo = await req('POST', '/qr/pedidos', { token: qrF2.token, items: [itemCombo] }, null, X);
   check('El cliente frecuente pide su combo exclusivo', pCombo.status === 201, JSON.stringify(pCombo.body));
   const off = await req('PATCH', '/frecuentes/yo/promociones', { acepta: false }, null, X);

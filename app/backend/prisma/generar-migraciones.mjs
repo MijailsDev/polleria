@@ -40,4 +40,5 @@ escribir('9c_descripciones_carta', 'Mostritos con ensalada y descripciones de la
 escribir('9d_combo_familiar_89', 'Combo familiar a S/ 89 (pollo entero + Inca Kola 2.25 L): 20.', ['20_combo_familiar_89.sql']);
 escribir('9e_combo_familiar_opciones', 'Combo familiar con cremas, ensalada y papas a elección: 21.', ['21_combo_familiar_opciones.sql']);
 escribir('9f_cobro_delivery', 'Cobro del delivery con Yape, Plin o POS en la puerta: 22.', ['22_cobro_delivery.sql']);
+escribir('9g_seguridad', 'Clave secreta en el QR de cada mesa y RLS en Supabase: 23.', ['23_seguridad.sql']);
 console.log('Migraciones generadas en', migraciones);

@@ -153,6 +153,21 @@ function MisDatos({
         No soy yo · salir
       </button>
 
+      <button
+        className="btn-secundario w-full"
+        onClick={async () => {
+          // Derecho de acceso: un archivo con todo lo que el programa guarda de esta persona
+          const datos = await api('GET', '/frecuentes/yo/exportar');
+          const enlace = document.createElement('a');
+          enlace.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' }));
+          enlace.download = 'mis-datos-la-brasa-dorada.json';
+          enlace.click();
+          URL.revokeObjectURL(enlace.href);
+        }}
+      >
+        Descargar mis datos
+      </button>
+
       <section className="rounded-2xl border border-red-200 bg-red-50/50 p-4">
         {!confirmarBorrado ? (
           <>

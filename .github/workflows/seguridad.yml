@@ -1,0 +1,89 @@
+# Seguridad automática (DevSecOps): se ejecuta en cada cambio subido a main, en cada
+# pull request y cada lunes (para detectar vulnerabilidades nuevas en librerías ya usadas).
+#   1. CodeQL (SAST): busca inyecciones, XSS, secretos en el código y malas prácticas.
+#   2. Gitleaks: busca contraseñas, tokens o llaves subidos por error en todo el historial.
+#   3. npm audit (SCA): falla si una librería de producción tiene una vulnerabilidad alta o crítica.
+#   4. Compilación estricta de TypeScript del backend y del frontend.
+#   5. SBOM (CycloneDX): inventario de todas las librerías y versiones, descargable como artefacto.
+# Los resultados de CodeQL aparecen en GitHub → Security → Code scanning.
+name: Seguridad
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 12 * * 1' # lunes 7:00 (Lima)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seguridad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL (análisis estático)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: '/language:javascript-typescript'
+
+  secretos:
+    name: Gitleaks (secretos en el historial)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependencias:
+    name: Librerías y compilación (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [backend, frontend]
+    defaults:
+      run:
+        working-directory: app/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/${{ matrix.app }}/package-lock.json
+      # --ignore-scripts: ninguna librería ejecuta código al instalarse en el servidor de pruebas
+      - run: npm ci --ignore-scripts
+      - name: Vulnerabilidades altas o críticas en librerías de producción
+        run: npm audit --omit=dev --audit-level=high
+      - name: Cliente de base de datos (solo backend)
+        if: matrix.app == 'backend'
+        run: npx prisma generate
+      - name: Compilación estricta de TypeScript
+        run: npx tsc --noEmit
+      - name: SBOM (inventario de librerías, formato CycloneDX)
+        run: npx --yes @cyclonedx/cyclonedx-npm@4 --omit dev --output-file ../../sbom-${{ matrix.app }}.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.app }}
+          path: sbom-${{ matrix.app }}.cdx.json
+          retention-days: 90

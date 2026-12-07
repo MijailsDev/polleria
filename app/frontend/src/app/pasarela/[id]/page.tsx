@@ -18,6 +18,7 @@ interface Intento {
   mesa: string | null;
   local?: string;
   tarjeta?: string;
+  yapeSimulado?: boolean; // Yape/Plin de demostración: en producción solo si el local lo activa
 }
 type Medio = 'YAPE' | 'PLIN' | 'TARJETA';
 interface Formulario { formToken: string; llavePublica: string; js: string; demo: boolean }
@@ -63,7 +64,7 @@ function Pasarela({ id }: { id: string }) {
   const volver = params.get('volver') || '/';
   const [i, setI] = useState<Intento | null>(null);
   const [medio, setMedio] = useState<Medio>('YAPE');
-  const [d, setD] = useState({ celular: '', aprobacion: '', tarjeta: '', vence: '', cvv: '' });
+  const [d, setD] = useState({ celular: '', aprobacion: '' });
   const [resultado, setResultado] = useState<{ estado: string; motivo: string; comprobanteId?: string | null } | null>(null);
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -113,7 +114,12 @@ function Pasarela({ id }: { id: string }) {
   }, [medio, acepta, i, id, resultado]);
 
   useEffect(() => {
-    api<Intento>('GET', `/pasarela/${id}`).then(setI).catch((e) => setError(e.message));
+    api<Intento>('GET', `/pasarela/${id}`)
+      .then((x) => {
+        setI(x);
+        if (x.yapeSimulado === false) setMedio('TARJETA');
+      })
+      .catch((e) => setError(e.message));
   }, [id]);
   useEffect(() => {
     if (!i) return;
@@ -188,7 +194,7 @@ function Pasarela({ id }: { id: string }) {
           ) : (
             <div className="space-y-3 p-5">
               <div className="grid grid-cols-3 gap-2">
-                {(['YAPE', 'PLIN', 'TARJETA'] as Medio[]).map((m) => (
+                {(i?.yapeSimulado === false ? (['TARJETA'] as Medio[]) : (['YAPE', 'PLIN', 'TARJETA'] as Medio[])).map((m) => (
                   <button
                     key={m}
                     className={`min-h-12 rounded-xl border-2 font-bold ${medio === m ? 'border-indigo-700 bg-indigo-50 text-indigo-800' : 'border-slate-200'}`}

@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../comun/prisma.service';
 import { BitacoraService } from '../comun/bitacora.service';
 import { recalcularCuenta } from '../comun/cuentas';
 import { EventosGateway } from '../eventos/eventos.gateway';
+import { AlertasSeguridadService } from '../auth/alertas-seguridad.service';
 
 type Tx = Prisma.TransactionClient;
 type Sesion = Prisma.sesion_mesaGetPayload<object>;
@@ -15,7 +17,7 @@ export class SalonService {
   // REQ-SAL-05: quién está tomando el pedido de cada mesa (en memoria; vence si la tablet se apaga)
   private bloqueos = new Map<string, { usuarioId: string; nombre: string; hasta: number }>();
 
-  constructor(private prisma: PrismaService, private eventos: EventosGateway, private bitacora: BitacoraService) {}
+  constructor(private prisma: PrismaService, private eventos: EventosGateway, private bitacora: BitacoraService, private alertas: AlertasSeguridadService) {}
 
   private bloqueoVigente(mesaId: string) {
     const b = this.bloqueos.get(mesaId);
@@ -234,15 +236,31 @@ export class SalonService {
 
   // ---------------------------------------------------------------- QR del comensal
 
+  /** Mesas activas con la clave de su QR, para imprimirlos (solo el administrador). */
   async numeros() {
-    const ms = await this.prisma.mesa.findMany({ where: { activa: true }, orderBy: { numero: 'asc' }, select: { numero: true } });
-    return ms.map((m) => m.numero);
+    const ms = await this.prisma.mesa.findMany({ where: { activa: true }, orderBy: { numero: 'asc' }, select: { numero: true, clave_qr: true } });
+    return ms.map((m) => ({ numero: m.numero, clave: m.clave_qr }));
   }
 
-  /** Al escanear el QR: une el celular a la sesión de la mesa (REQ-QR-01). */
-  async sesionQR(numero: string) {
+  /** Nuevas claves para todos los QR (si una foto del QR circula fuera del local). Los QR impresos dejan de servir. */
+  async nuevasClavesQR(usuarioId: string) {
+    const ms = await this.prisma.mesa.findMany({ select: { id: true } });
+    await this.prisma.$transaction(ms.map((m) => this.prisma.mesa.update({ where: { id: m.id }, data: { clave_qr: randomBytes(8).toString('hex') } })));
+    await this.bitacora.registrar('QR_CLAVES_NUEVAS', 'mesa', null, usuarioId, { mesas: ms.length });
+    return this.numeros();
+  }
+
+  /**
+   * Al escanear el QR: une el celular a la sesión de la mesa (REQ-QR-01). Exige la clave
+   * impresa en el QR: con solo el número de mesa no se puede abrir la carta desde fuera del local.
+   */
+  async sesionQR(numero: string, clave: string, ip?: string) {
     const mesa = await this.prisma.mesa.findUnique({ where: { numero } });
-    if (!mesa || !mesa.activa) throw new NotFoundException('Esta mesa no existe.');
+    const a = Buffer.from(String(clave ?? '')), b = Buffer.from(mesa?.clave_qr ?? '');
+    if (!mesa || !mesa.activa || a.length !== b.length || !timingSafeEqual(a, b)) {
+      this.alertas.registrar('QR_INVALIDO', ip);
+      throw new NotFoundException('Este código QR no es válido. Escanea el QR pegado en tu mesa.');
+    }
     if (mesa.estado === 'POR_LIMPIAR') {
       // Recién pagada: el comensal aún puede ver su cuenta y su boleta hasta que el mozo libere la mesa
       const abierta = await this.prisma.sesion_mesa.findFirst({ where: { mesa_id: mesa.id, cierre: null } });

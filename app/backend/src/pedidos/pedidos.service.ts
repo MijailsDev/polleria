@@ -546,7 +546,7 @@ export class PedidosService implements OnModuleInit, OnModuleDestroy {
    */
   async anularItem(itemId: string, motivo: string, pinAdmin: string, usuarioId: string) {
     if (!motivo?.trim()) throw new BadRequestException('Escribe el motivo de la anulación.');
-    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     const r = await this.prisma.$transaction(async (tx) => {
       const it = await tx.item_pedido.findUnique({
         where: { id: itemId },
@@ -600,7 +600,7 @@ export class PedidosService implements OnModuleInit, OnModuleDestroy {
    */
   async reponer(itemId: string, motivo: string, pinAdmin: string, usuarioId: string) {
     if (!motivo?.trim()) throw new BadRequestException('Escribe el motivo del reclamo.');
-    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     const pedidoId = await this.prisma.$transaction(async (tx) => {
       const it = await tx.item_pedido.findUnique({ where: { id: itemId }, include: { item_opcion: true, pedido: { include: { cuenta: true } }, producto: true } });
       if (!it || it.estado === 'ANULADO') throw new NotFoundException('Ítem no encontrado.');

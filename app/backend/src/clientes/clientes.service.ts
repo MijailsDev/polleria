@@ -231,6 +231,31 @@ export class ClientesService {
   }
 
   /**
+   * Derecho de acceso (Ley 29733): todos los datos que el programa guarda de la persona, en un
+   * archivo que se lleva. No incluye identificadores internos ni datos de otras personas.
+   */
+  async exportar(clienteId: string) {
+    const c = await this.prisma.cliente_frecuente.findUnique({ where: { id: clienteId }, include: { compra_cliente: { orderBy: { creado_en: 'asc' } } } });
+    if (!c) throw new NotFoundException('Cliente no encontrado.');
+    return {
+      responsable: this.config.texto('razon_social'),
+      generado: new Date(),
+      datos: {
+        celular: c.celular,
+        correo: c.correo,
+        nombre: c.nombre,
+        aceptaPromociones: c.acepta_promociones,
+        aceptaPromocionesDesde: c.acepta_promociones_en,
+        registradoEl: c.creado_en,
+        ultimoIngreso: c.ultimo_ingreso,
+        clienteFrecuenteDesde: c.frecuente_desde,
+      },
+      compras: c.compra_cliente.map((x) => ({ fecha: x.creado_en, monto: Number(x.monto) })),
+      derechos: 'Puedes corregir tu nombre o borrar todos estos datos desde «Mis datos». Más información en la política de privacidad.',
+    };
+  }
+
+  /**
    * Derecho de cancelación (Ley 29733): borra al cliente, sus compras acumuladas, sus códigos y
    * los mensajes que aún no se enviaron. Los comprobantes no cambian (son de la venta, no del
    * programa). En la bitácora queda solo el hecho, sin datos personales.

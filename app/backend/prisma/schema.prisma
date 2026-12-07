@@ -155,6 +155,8 @@ model mesa {
   pos_x       Int           @default(0)
   pos_y       Int           @default(0)
   activa      Boolean       @default(true)
+  /// Clave secreta impresa en el QR de la mesa; sin ella no se abre la carta de la mesa.
+  clave_qr    String        @default(dbgenerated("\"substring\"(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 16)")) @db.VarChar(16)
   sesion_mesa sesion_mesa[]
 }
 

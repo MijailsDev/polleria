@@ -237,7 +237,7 @@ export class DespachoService {
    */
   async resolverFallido(pedidoId: string, destino: 'REINGRESO' | 'CONSUMO' | 'MERMA', pinAdmin: string, usuarioId: string) {
     if (!['REINGRESO', 'CONSUMO', 'MERMA'].includes(destino)) throw new BadRequestException('Destino no válido.');
-    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     const notas: string[] = [];
     await this.prisma.$transaction(async (tx) => {
       const d = await tx.pedido_delivery.findUnique({ where: { pedido_id: pedidoId }, include: { pedido: { include: { cuenta: { include: { pago: true } }, movimiento_inventario: true } } } });

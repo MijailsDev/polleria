@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../comun/prisma.service';
 import { BitacoraService } from '../comun/bitacora.service';
@@ -11,6 +11,7 @@ import { ComprobantesService, RE_DNI, RE_RUC } from '../caja/comprobantes.servic
 import { WhatsappService } from '../perifericos/whatsapp.service';
 import { ClientesService } from '../clientes/clientes.service';
 import { Izipay, RespuestaIzipay } from './izipay';
+import { pagosSimulados } from '../comun/produccion';
 
 export interface EventoPasarela {
   intentoId: string;
@@ -31,17 +32,6 @@ export interface OpcionesPago {
   nombre?: string;
   celular?: string;
   enlaceBase?: string;
-}
-
-/** Algoritmo de Luhn para validar el número de tarjeta en la pasarela simulada. */
-function luhn(numero: string) {
-  let suma = 0;
-  for (let i = 0; i < numero.length; i++) {
-    let d = Number(numero[numero.length - 1 - i]);
-    if (i % 2) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
-    suma += d;
-  }
-  return suma % 10 === 0;
 }
 
 /**
@@ -154,6 +144,7 @@ export class PagosService implements OnModuleInit, OnModuleDestroy {
       comprobanteId: i.comprobante_id,
       local: this.config.texto('razon_social'),
       tarjeta: this.izipay.nombre,
+      yapeSimulado: pagosSimulados(),
     };
   }
 
@@ -212,27 +203,21 @@ export class PagosService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * La pasarela simulada procesa el pago. Nunca se guarda la tarjeta ni el código de aprobación
-   * (REQ-PAG-06): solo el identificador de la transacción que «devuelve» la pasarela.
+   * Yape o Plin con la pasarela simulada (solo si PAGOS_SIMULADOS lo permite). Nunca se guarda el
+   * código de aprobación (REQ-PAG-06): solo el identificador de la transacción que «devuelve».
+   * La tarjeta NO pasa por aquí: va directo de su celular a Izipay (este servidor nunca ve el número).
    */
-  async procesar(id: string, d: { medio: 'YAPE' | 'PLIN' | 'TARJETA'; celular?: string; aprobacion?: string; tarjeta?: string; vence?: string; cvv?: string }) {
+  async procesar(id: string, d: { medio: 'YAPE' | 'PLIN'; celular?: string; aprobacion?: string }) {
+    if (!['YAPE', 'PLIN'].includes(d.medio)) throw new BadRequestException('Para pagar con tarjeta usa el formulario seguro de Izipay.');
+    if (!pagosSimulados()) throw new ForbiddenException('El pago con Yape o Plin desde el celular no está habilitado. Paga con tarjeta o en caja.');
     const i = await this.prisma.pago_en_linea.findUnique({ where: { id } });
     if (!i) throw new NotFoundException('Pago no encontrado');
     if (i.estado !== 'PENDIENTE' || i.expira_en <= new Date()) throw new BadRequestException('Este pago ya no está disponible. Vuelve a la carta e inténtalo otra vez.');
-    if (!['YAPE', 'PLIN', 'TARJETA'].includes(d.medio)) throw new BadRequestException('Elige cómo pagar.');
     let aprobado = true;
     let motivo = '';
-    if (d.medio === 'TARJETA') {
-      const num = (d.tarjeta ?? '').replace(/\s/g, '');
-      if (!/^[0-9]{15,16}$/.test(num) || !luhn(num)) throw new BadRequestException('Número de tarjeta inválido.');
-      if (!/^(0[1-9]|1[0-2])\/[0-9]{2}$/.test(d.vence ?? '')) throw new BadRequestException('Fecha de vencimiento inválida (MM/AA).');
-      if (!/^[0-9]{3,4}$/.test(d.cvv ?? '')) throw new BadRequestException('CVV inválido.');
-      if (num === '4000000000000002') (aprobado = false), (motivo = 'Tarjeta rechazada por el banco');
-    } else {
-      if (!/^9[0-9]{8}$/.test(d.celular ?? '')) throw new BadRequestException('Ingresa tu número de celular.');
-      if (!/^[0-9]{6}$/.test(d.aprobacion ?? '')) throw new BadRequestException(`Ingresa el código de aprobación de 6 dígitos de ${d.medio === 'YAPE' ? 'Yape' : 'Plin'}.`);
-      if (d.aprobacion === '000000') (aprobado = false), (motivo = 'Código de aprobación vencido');
-    }
+    if (!/^9[0-9]{8}$/.test(d.celular ?? '')) throw new BadRequestException('Ingresa tu número de celular.');
+    if (!/^[0-9]{6}$/.test(d.aprobacion ?? '')) throw new BadRequestException(`Ingresa el código de aprobación de 6 dígitos de ${d.medio === 'YAPE' ? 'Yape' : 'Plin'}.`);
+    if (d.aprobacion === '000000') (aprobado = false), (motivo = 'Código de aprobación vencido');
     const evento: EventoPasarela = {
       intentoId: i.id,
       estado: aprobado ? 'APROBADO' : 'RECHAZADO',

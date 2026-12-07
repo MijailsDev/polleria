@@ -14,6 +14,7 @@ import { CODIGO_TIPO, DocumentoCpe, LineaCpe, TipoCpe, montoEnLetras, rucValido,
 import { crearProveedorCpe, crearProveedorDocumentos } from '../facturacion/proveedores';
 import { SunatDirecto } from '../facturacion/sunat';
 import { Ticket } from '../perifericos/escpos';
+import { pagosSimulados } from '../comun/produccion';
 
 type Tx = Prisma.TransactionClient;
 
@@ -248,7 +249,7 @@ export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
 
   async estado() {
     const [pendientes, rechazados] = await Promise.all([this.pendientes(), this.prisma.comprobante.count({ where: { estado_sunat: 'RECHAZADO' } })]);
-    return { sinInternet: this.config.booleano('sin_internet'), pendientes, rechazados, ose: this.ose.nombre, padron: this.padron.nombre };
+    return { sinInternet: this.config.booleano('sin_internet'), pendientes, rechazados, ose: this.ose.nombre, padron: this.padron.nombre, yapeSimulado: pagosSimulados() };
   }
 
   /**
@@ -257,7 +258,7 @@ export class ComprobantesService implements OnModuleInit, OnModuleDestroy {
    */
   async notaCredito(comprobanteId: string, motivo: string, pinAdmin: string, devolverEfectivo: boolean, usuarioId: string) {
     if (!motivo?.trim()) throw new BadRequestException('Elige o escribe el motivo de la nota de crédito.');
-    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(pinAdmin, usuarioId);
     const turno = devolverEfectivo ? await this.prisma.turno.findFirst({ where: { usuario_id: usuarioId, cierre: null } }) : null;
     if (devolverEfectivo && !turno) throw new BadRequestException('Abre tu turno de caja para devolver efectivo.');
     const nc = await this.prisma.$transaction(async (tx) => {

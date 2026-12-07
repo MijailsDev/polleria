@@ -12,6 +12,9 @@ import { enlaceOtpauth, nuevoSecreto, verificarTotp } from './totp';
 const MAX_INTENTOS = 5;
 const BLOQUEO_MS = 5 * 60 * 1000;
 const HASH_FALSO = bcrypt.hashSync('usuario-inexistente', 10); // iguala el tiempo de respuesta
+// PIN del administrador para autorizar acciones protegidas: 5 errores en 15 min bloquean las autorizaciones 15 min
+const MAX_AUTORIZACION = 5;
+const VENTANA_AUTORIZACION_MS = 15 * 60 * 1000;
 
 export type RespuestaLogin = { token: string; usuario: { id: string; nombre: string; rol: Rol } } | { requiere2fa: true };
 
@@ -21,6 +24,9 @@ export class AuthService {
   private bloqueados = new Map<string, number>();
   // Último intervalo TOTP usado por cada administrador: un código no se puede usar dos veces
   private ultimoPaso = new Map<string, number>();
+  // Errores recientes del PIN de autorización y hasta cuándo quedan bloqueadas las autorizaciones
+  private fallosAutorizacion: number[] = [];
+  private autorizacionBloqueadaHasta = 0;
 
   constructor(
     private prisma: PrismaService,
@@ -144,9 +150,25 @@ export class AuthService {
   }
 
   /** Autorización con PIN del administrador para acciones protegidas (RN-04). */
-  async autorizarAdmin(pin: string) {
+  async autorizarAdmin(pin: string, solicitante?: string) {
+    // Un PIN de 4 dígitos se adivina probando: tras 5 errores en 15 minutos se bloquean las
+    // autorizaciones (para todos, así no sirve cambiar de usuario o de equipo) y se avisa al dueño.
+    const ahora = Date.now();
+    if (this.autorizacionBloqueadaHasta > ahora) {
+      const min = Math.ceil((this.autorizacionBloqueadaHasta - ahora) / 60000);
+      throw new ForbiddenException(`Autorizaciones bloqueadas ${min} min por varios PIN de administrador incorrectos.`);
+    }
     const admins = await this.prisma.usuario.findMany({ where: { rol: 'ADMINISTRADOR', activo: true } });
-    for (const a of admins) if (await bcrypt.compare(pin ?? '', a.pin_hash)) return a.id;
+    for (const a of admins) if (await bcrypt.compare(String(pin ?? ''), a.pin_hash)) return a.id;
+    this.fallosAutorizacion = [...this.fallosAutorizacion.filter((t) => ahora - t < VENTANA_AUTORIZACION_MS), ahora];
+    this.alertas.registrar('PIN_AUTORIZACION');
+    await this.bitacora.registrar('AUTORIZACION_FALLIDA', 'usuario', solicitante ?? null, solicitante ?? null, { intentos: this.fallosAutorizacion.length });
+    if (this.fallosAutorizacion.length >= MAX_AUTORIZACION) {
+      this.autorizacionBloqueadaHasta = ahora + VENTANA_AUTORIZACION_MS;
+      this.fallosAutorizacion = [];
+      this.alertas.avisar('AUTORIZACION_BLOQUEADA', 'Se bloquearon 15 minutos las autorizaciones con PIN de administrador por 5 PIN incorrectos seguidos. Si no fuiste tú, cambia tu PIN.', false);
+      throw new ForbiddenException('PIN incorrecto. Autorizaciones bloqueadas 15 minutos por seguridad; se avisó al administrador.');
+    }
     throw new ForbiddenException('PIN de administrador incorrecto.');
   }
 

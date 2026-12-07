@@ -21,6 +21,7 @@ export class ReclamosController {
   }
 
   @Get('consulta')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   consultar(@Query('codigo') codigo: string, @Query('documento') documento: string) {
     return this.reclamos.consultar(codigo, documento);
   }

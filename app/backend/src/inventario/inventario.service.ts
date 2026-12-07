@@ -75,7 +75,7 @@ export class InventarioService {
     const pecho = Number(d.pecho ?? 0);
     const pierna = Number(d.pierna ?? 0);
     if (pollos < 0 || pecho < 0 || pierna < 0 || pollos + pecho + pierna <= 0) throw new BadRequestException('Indica cuánto pollo o cuántas presas se perdieron.');
-    const autorizadoPor = await this.auth.autorizarAdmin(d.pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(d.pinAdmin, usuarioId);
     const motivo = `${d.motivo}${d.detalle?.trim() ? ': ' + d.detalle.trim() : ''}`.slice(0, 150);
     await this.prisma.movimiento_inventario.create({
       data: { tipo: 'MERMA', producto_id: d.productoId || null, pollos: -pollos, cuartos_pecho: -pecho, cuartos_pierna: -pierna, motivo, autorizado_por: autorizadoPor },
@@ -93,7 +93,7 @@ export class InventarioService {
   async conteo(d: { pollos: number; pecho: number; pierna: number; comentario?: string; pinAdmin: string }, usuarioId: string) {
     const fisico = { pollos: Number(d.pollos), pecho: Number(d.pecho), pierna: Number(d.pierna) };
     if (Object.values(fisico).some((v) => !(v >= 0))) throw new BadRequestException('Ingresa el conteo de pollos y presas.');
-    const autorizadoPor = await this.auth.autorizarAdmin(d.pinAdmin);
+    const autorizadoPor = await this.auth.autorizarAdmin(d.pinAdmin, usuarioId);
     const teorico = await this.pedidos.stock();
     const dif = { pollos: redondear(fisico.pollos - teorico.pollos), pecho: redondear(fisico.pecho - teorico.pecho, 2), pierna: redondear(fisico.pierna - teorico.pierna, 2) };
     if (dif.pollos || dif.pecho || dif.pierna) {

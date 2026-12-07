@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards, Headers } from '@nestjs/common';
 import { ItemEntrada, PedidosService } from './pedidos.service';
 import { AuthGuard, EquipoGuard } from '../auth/auth.guard';
@@ -101,16 +102,19 @@ export class PedidosController {
 
   // Públicos: celular del comensal
   @Post('qr/pedidos')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async crearQR(@Body() body: { token: string; items: ItemEntrada[]; clave?: string }, @Headers('x-cliente') cliente?: string) {
     return this.pedidos.crearDesdeQR(body.token, body.items, body.clave, await this.clientes.esFrecuentePorToken(cliente));
   }
 
   @Post('qr/pedidos/:id/cancelar')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   cancelarQR(@Param('id') id: string, @Body() body: { token: string }) {
     return this.pedidos.cancelarDesdeQR(body.token, id);
   }
 
   @Post('qr/calificar')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   calificar(@Body() body: { token: string; estrellas: number; comentario?: string }) {
     return this.pedidos.calificar(body.token, body.estrellas, body.comentario);
   }

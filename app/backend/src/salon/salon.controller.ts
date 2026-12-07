@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { SalonService } from './salon.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -64,19 +65,31 @@ export class SalonController {
     return this.salon.separar(id, req.usuario.sub);
   }
 
-  // Públicos: los usa el celular del comensal
-  /** Números de las mesas activas, para imprimir sus códigos QR. */
+  /** Mesas activas y la clave de su QR, para imprimirlos (solo el administrador). */
   @Get('qr-mesas')
+  @UseGuards(AuthGuard)
+  @Roles('ADMINISTRADOR')
   numeros() {
     return this.salon.numeros();
   }
 
+  /** Cambia la clave de todos los QR: los impresos dejan de funcionar. */
+  @Post('qr-mesas/claves')
+  @UseGuards(AuthGuard)
+  @Roles('ADMINISTRADOR')
+  nuevasClaves(@Req() req) {
+    return this.salon.nuevasClavesQR(req.usuario.sub);
+  }
+
+  // Públicos: los usa el celular del comensal (con la clave impresa en el QR)
   @Get('qr/:numero')
-  sesionQR(@Param('numero') numero: string) {
-    return this.salon.sesionQR(numero);
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  sesionQR(@Param('numero') numero: string, @Query('k') clave: string, @Req() req) {
+    return this.salon.sesionQR(numero, clave, req.ip);
   }
 
   @Post('qr/llamar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   llamar(@Body() body: { token: string; motivo: 'MOZO' | 'CUENTA' }) {
     return this.salon.llamar(body.token, body.motivo === 'CUENTA' ? 'CUENTA' : 'MOZO');
   }

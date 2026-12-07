@@ -10,6 +10,7 @@ export class PagosController {
   constructor(private pagos: PagosService, private comprobantes: ComprobantesService, private salon: SalonService) {}
 
   @Post('qr/pago/iniciar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   iniciar(@Body() body: OpcionesPago, @Headers('x-cliente') cliente?: string) {
     return this.pagos.iniciar(body, cliente);
   }
@@ -28,7 +29,8 @@ export class PagosController {
   }
 
   @Post('pasarela/:id/pagar')
-  pagar(@Param('id') id: string, @Body() body: { medio: 'YAPE' | 'PLIN' | 'TARJETA'; celular?: string; aprobacion?: string; tarjeta?: string; vence?: string; cvv?: string }) {
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  pagar(@Param('id') id: string, @Body() body: { medio: 'YAPE' | 'PLIN'; celular?: string; aprobacion?: string }) {
     return this.pagos.procesar(id, body);
   }
 
@@ -43,6 +45,7 @@ export class PagosController {
 
   /** Resultado del formulario de Izipay en el navegador (kr-answer y kr-hash). */
   @Post('pasarela/:id/tarjeta/confirmar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   confirmarTarjeta(@Param('id') id: string, @Body() body: { respuesta: string; firma: string }) {
     return this.pagos.respuestaTarjeta(String(body.respuesta ?? ''), String(body.firma ?? ''), 'navegador', id);
   }
