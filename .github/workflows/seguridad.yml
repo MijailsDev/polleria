@@ -32,7 +32,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript
@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
@@ -65,8 +65,8 @@ jobs:
       run:
         working-directory: app/${{ matrix.app }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -75,9 +75,12 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Vulnerabilidades altas o críticas en librerías de producción
         run: npm audit --omit=dev --audit-level=high
+      # Prisma es la única librería que necesita su script de instalación (descarga su motor)
       - name: Cliente de base de datos (solo backend)
         if: matrix.app == 'backend'
-        run: npx prisma generate
+        run: |
+          npm rebuild prisma @prisma/engines @prisma/client
+          npx prisma generate
       - name: Compilación estricta de TypeScript
         run: npx tsc --noEmit
       - name: SBOM (inventario de librerías, formato CycloneDX)
